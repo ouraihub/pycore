@@ -88,6 +88,14 @@ class _LoggerAdapter(logging.LoggerAdapter):
         self._fields = fields
         self._trace = trace
 
+    def log(self, level: int, msg: Any, *args: Any, **kwargs: Any) -> None:
+        if _handler is None:
+            with _lock:
+                if _handler is None:
+                    _configure(None, None)
+        kwargs["stacklevel"] = kwargs.get("stacklevel", 1) + 1
+        super().log(level, msg, *args, **kwargs)
+
     def process(
         self, msg: Any, kwargs: MutableMapping[str, Any]
     ) -> tuple[Any, MutableMapping[str, Any]]:
@@ -108,13 +116,9 @@ class _LoggerAdapter(logging.LoggerAdapter):
 def logger(
     name: str, *, fields: Iterable[str] = (), trace: TraceContext | None = None
 ) -> _LoggerAdapter:
-    """Bind approved scalar fields and optional trace to a named stderr logger.
+    """Bind approved fields without configuring logging until the first log call.
 
     Message and approved field values must already be safe for diagnostics.
     """
-    if _handler is None:
-        with _lock:
-            if _handler is None:
-                _configure(None, None)
     return _LoggerAdapter(logging.getLogger(f"pycore.{name}"),
                           (_FIELDS | frozenset(fields)) - _RESERVED, trace)

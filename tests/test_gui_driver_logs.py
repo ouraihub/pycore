@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip("pycore.gui", exc_type=ImportError)
+if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
+    pytest.skip("GUI tests require Windows Python 3.13", allow_module_level=True)
 
 from pycore.gui.adapters.win32.driver import Win32WindowDriver  # noqa: E402
 from pycore.gui.diagnostics.logging import JsonLinesFormatter  # noqa: E402

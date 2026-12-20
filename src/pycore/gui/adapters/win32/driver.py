@@ -9,6 +9,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
+from math import ceil
 from pathlib import Path
 
 from ...core.contracts import DialogControl, WindowSnapshot, WindowSpec
@@ -16,9 +17,13 @@ from ...core.errors import (
     ControlNotFoundError,
     FocusError,
     InteractionError,
+    InteractionTimeoutError,
     WindowOwnershipError,
 )
-from .platform import ImageGrab, win32api, win32con, win32gui, win32process
+from .platform import ImageGrab, pywintypes, win32api, win32con, win32gui, win32process
+
+_INTERACTION_TIMEOUT = 8.0
+_ERROR_TIMEOUT = 1460  # WinError.h: ERROR_TIMEOUT
 
 
 @contextmanager
@@ -246,11 +251,40 @@ class Win32WindowDriver:
             )
         return candidates[0]
 
+    def _send_control_message(
+        self, hwnd: int, message: int, value: int | str, deadline: float, *, step: str
+    ) -> int:
+        self._verify_owner()
+        thread, pid = win32process.GetWindowThreadProcessId(hwnd)
+        if pid != self.pid or not win32gui.IsChild(self.hwnd, hwnd):
+            raise WindowOwnershipError("Control no longer belongs to the owned window")
+        if thread == win32api.GetCurrentThreadId():
+            raise InteractionError("Cannot send a bounded message to the calling thread")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise InteractionTimeoutError("Native control interaction timed out", step=step)
+        win32api.SetLastError(0)
+        try:
+            _, result = win32gui.SendMessageTimeout(
+                hwnd, message, 0, value, win32con.SMTO_BLOCK, ceil(remaining * 1000)
+            )
+        except pywintypes.error as exc:
+            if exc.winerror == _ERROR_TIMEOUT or (
+                exc.winerror == 0 and time.monotonic() >= deadline
+            ):
+                raise InteractionTimeoutError(
+                    "Native control interaction timed out", step=step
+                ) from exc
+            raise InteractionError("Native control message failed", step=step) from exc
+        return result
+
     def click_control(self, text: str, *, class_name: str | None = None) -> None:
         control = self._find_control(text, class_name)
-        self._verify_owner()
         self.focus()
-        win32gui.SendMessage(control.hwnd, win32con.BM_CLICK, 0, 0)
+        self._send_control_message(
+            control.hwnd, win32con.BM_CLICK, 0,
+            time.monotonic() + _INTERACTION_TIMEOUT, step="click_control",
+        )
         time.sleep(0.15)
         self._step("click_control", class_name=control.class_name)
 
@@ -361,7 +395,7 @@ class Win32WindowDriver:
         return controls
 
     def set_filename(self, filename: str, *, cancel: bool = False) -> None:
-        self._verify_owner()
+        deadline = time.monotonic() + _INTERACTION_TIMEOUT
         controls = self.controls()
         buttons = [item for item in controls if item.class_name == "Button"]
         if cancel:
@@ -373,7 +407,6 @@ class Win32WindowDriver:
             edits = [item for item in controls if item.class_name == "Edit"]
             if not edits:
                 raise ControlNotFoundError(f"Filename edit not found: {controls!r}")
-            win32gui.SendMessage(edits[-1].hwnd, win32con.WM_SETTEXT, 0, filename)
             button = next(
                 (
                     item
@@ -384,10 +417,16 @@ class Win32WindowDriver:
             )
         if button is None:
             raise ControlNotFoundError(f"Dialog action button not found: {controls!r}")
-        win32gui.SendMessage(button.hwnd, win32con.BM_CLICK, 0, 0)
-        deadline = time.monotonic() + 8
-        while win32gui.IsWindow(self.hwnd) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        if win32gui.IsWindow(self.hwnd):
-            raise TimeoutError("Native dialog did not close")
+        if not cancel and not self._send_control_message(
+            edits[-1].hwnd, win32con.WM_SETTEXT, filename, deadline, step="set_filename"
+        ):
+            raise InteractionError("Native dialog rejected the filename")
+        self._send_control_message(
+            button.hwnd, win32con.BM_CLICK, 0, deadline, step="dialog_button"
+        )
+        while win32gui.IsWindow(self.hwnd):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise InteractionTimeoutError("Native dialog did not close", step="dialog_close")
+            time.sleep(min(0.05, remaining))
         self._step("set_filename", cancel=cancel)

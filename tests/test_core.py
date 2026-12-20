@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Never
@@ -23,6 +25,7 @@ from pycore import (
     TraceContext,
     ValidationError,
     configure_logging,
+    create_app,
     env,
     gather_async,
     load_dotenv,
@@ -106,8 +109,31 @@ class TestConfig:
 
 
 class TestLogger:
+    def test_import_defers_logging_and_first_debug_uses_current_environment(self) -> None:
+        script = '''
+import logging
+import os
+import pycore
+
+namespace = logging.getLogger("pycore")
+log = pycore.logger("probe")
+assert not namespace.handlers
+os.environ["LOG_LEVEL"] = "DEBUG"
+log.debug("First message")
+'''
+        result = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, check=True,
+            timeout=5,
+        )
+        messages = [json.loads(line) for line in result.stderr.splitlines()]
+        assert [(item["level"], item["module"], item["msg"]) for item in messages] == [
+            ("debug", "probe", "First message"),
+        ]
+
     def test_structured_output(self) -> None:
         import io
+
+        configure_logging(level="INFO")
         trace = TraceContext.root().child()
         log = logger("test_mod2", fields=("key", "level"), trace=trace)
         # Capture by adding a temporary handler
@@ -152,6 +178,29 @@ class TestLogLevel:
         finally:
             monkeypatch.delenv("LOG_LEVEL", raising=False)
             configure_logging()
+
+
+class TestTaskDiscovery:
+    def test_missing_package_preserves_builtin_commands(self) -> None:
+        from typer.testing import CliRunner
+
+        app = create_app("probe", tasks_package="_pycore_no_tasks.subpackage")
+        result = CliRunner().invoke(app, ["callback", "--help"])
+        assert result.exit_code == 0
+        assert "--file" in result.stdout
+
+    @pytest.mark.parametrize("statement", [
+        "import _pycore_missing_task_dependency", "raise ImportError('task import failed')",
+    ])
+    def test_existing_package_import_failure_is_not_hidden(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, statement: str
+    ) -> None:
+        package = tmp_path / "_pycore_broken_tasks"
+        package.mkdir()
+        (package / "__init__.py").write_text(statement, encoding="utf-8")
+        monkeypatch.syspath_prepend(str(tmp_path))
+        with pytest.raises(ImportError, match="_pycore_missing_task_dependency|task import failed"):
+            create_app("probe", tasks_package=package.name)
 
 
 class TestErrors:

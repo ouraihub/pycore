@@ -75,6 +75,12 @@ class InteractionError(GuiTestError):
     code = "GUI_INTERACTION_FAILED"
 
 
+class InteractionTimeoutError(InteractionError):
+    """The target did not complete an interaction before its deadline."""
+
+    code = "GUI_INTERACTION_TIMEOUT"
+
+
 class ScenarioAssertionError(GuiTestError):
     """A consumer-visible or filesystem assertion failed."""
 

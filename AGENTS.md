@@ -11,9 +11,9 @@ pycore 是 Python 共享基础库，为所有 OurAIHub Python 项目提供：CLI
 ## 开发环境
 
 ```bash
-uv sync --dev          # 安装依赖
-uv run pytest -v       # 跑测试
-uv run ruff check src/ # lint
+uv sync --locked --extra dev  # 安装基础开发依赖
+uv run --locked --extra dev pytest tests/test_core.py
+uv run --locked --extra dev ruff check src tests
 ```
 
 ## 架构约束
@@ -113,7 +113,7 @@ uv run pytest -k "TestRetry"  # 单个类
 uv run pytest --tb=short      # 简短错误
 ```
 
-基础行为在 `tests/test_core.py`，GUI 合同测试在 `tests/test_gui_*.py`；GUI 验证需 Windows CPython 3.13，同时安装 `dev` 与 `gui` extras。基础测试按模块分 class：
+基础行为在 `tests/test_core.py`，GUI 合同测试在 `tests/test_gui_*.py`。Windows CPython 3.13 上收集 GUI 测试须同时安装 `dev` 与 `gui` extras；缺失依赖不能算跳过或通过。完整命令见 [GUI 接入指南](docs/GUI_AUTOMATION.md#pytest-接入)。基础测试按模块分 class：
 - `TestResult`
 - `TestConfig`
 - `TestLogger`

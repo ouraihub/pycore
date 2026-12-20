@@ -28,8 +28,13 @@ def create_app(name: str, *, tasks_package: str = "tasks") -> typer.Typer:
 
     try:
         package = importlib.import_module(tasks_package)
-    except ImportError:
-        return root
+    except ModuleNotFoundError as exc:
+        missing = exc.name
+        if missing is not None and (
+            missing == tasks_package or tasks_package.startswith(f"{missing}.")
+        ):
+            return root
+        raise
 
     package_path = getattr(package, "__path__", None)
     if not package_path:

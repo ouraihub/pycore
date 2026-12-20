@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 
 import pytest
 
-pytest.importorskip("pycore.gui", exc_type=ImportError)
+if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
+    pytest.skip("GUI tests require Windows Python 3.13", allow_module_level=True)
 
 from pycore.gui.core.errors import ConfigurationError  # noqa: E402
 from pycore.gui.entrypoints.cli import _frontend_from_args  # noqa: E402

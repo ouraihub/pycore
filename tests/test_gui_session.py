@@ -1,16 +1,22 @@
+"""Exercise owned process and native dialog lifetime contracts."""
+
 from __future__ import annotations
 
 import logging
 import os
 import sys
+import sysconfig
+import time
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-pytest.importorskip("pycore.gui", exc_type=ImportError)
+if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
+    pytest.skip("GUI tests require Windows Python 3.13", allow_module_level=True)
 
-from pycore.gui import SubprocessLauncher, WindowSpec  # noqa: E402
+from pycore.gui import InteractionTimeoutError, SubprocessLauncher, WindowSpec  # noqa: E402
+from pycore.gui.adapters.win32 import driver  # noqa: E402
 from pycore.gui.core.errors import AmbiguousWindowError, ProcessStartError  # noqa: E402
 from pycore.gui.runtime.session import GuiSession, unique_window  # noqa: E402
 
@@ -167,3 +173,104 @@ def test_already_exited_process_never_requests_window_close(
     with caplog.at_level(logging.INFO), session:
         pass
     assert "process_stopped" in caplog.messages
+
+
+@pytest.mark.parametrize("blocked_control", ["Edit", "Button"])
+def test_unresponsive_dialog_times_out_and_reaps_child(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked_control: str
+) -> None:
+    # A real Win32 child handles the selected synchronous message without returning.
+    script = '''
+import site
+import sys
+import time
+
+site.addsitedir(sys.argv[2])
+import win32api
+import win32con as c
+import win32gui as gui
+
+instance = win32api.GetModuleHandle(None)
+window_class = gui.WNDCLASS()
+window_class.hInstance = instance
+window_class.lpszClassName = "PycoreTimeoutTest"
+window_class.lpfnWndProc = gui.DefWindowProc
+atom = gui.RegisterClass(window_class)
+parent = gui.CreateWindow(atom, "pycore timeout test", c.WS_OVERLAPPEDWINDOW,
+                          0, 0, 200, 100, 0, 0, instance, None)
+style = c.WS_CHILD | c.WS_VISIBLE
+edit = gui.CreateWindow("Edit", "", style, 0, 0, 100, 20, parent, 0, instance, None)
+button = gui.CreateWindow("Button", "Open", style, 0, 30, 100, 20,
+                          parent, 0, instance, None)
+handle, blocked = (edit, c.WM_SETTEXT) if sys.argv[1] == "Edit" else (button, c.BM_CLICK)
+
+def intercept(hwnd, message, wparam, lparam):
+    if message == blocked:
+        time.sleep(4)
+        return 0
+    return gui.CallWindowProc(previous, hwnd, message, wparam, lparam)
+
+previous = gui.SetWindowLong(handle, c.GWL_WNDPROC, intercept)
+gui.ShowWindow(parent, c.SW_SHOWNOACTIVATE)
+gui.PumpMessages()
+'''
+    adapter = FakeAdapter()
+    adapter.main_window = WindowSpec(class_name="PycoreTimeoutTest", title="pycore timeout test")
+    monkeypatch.setattr(driver, "_INTERACTION_TIMEOUT", 0.25)
+    # The venv's Windows launcher can start Python in a different PID.
+    with (
+        pytest.raises(InteractionTimeoutError) as caught,
+        GuiSession(
+            Path(sys.base_prefix) / "python.exe", adapter, tmp_path,
+            logging.getLogger(__name__),
+            args=("-c", script, blocked_control, sysconfig.get_path("purelib")),
+            window_timeout=3,
+        ) as session,
+    ):
+        assert session.window is not None
+        started = time.monotonic()
+        try:
+            session.window.set_filename(str(tmp_path / "note.md"))
+        finally:
+            elapsed = time.monotonic() - started
+    assert caught.value.context["step"] == (
+        "set_filename" if blocked_control == "Edit" else "dialog_button"
+    )
+    assert elapsed < 2
+    assert session.process is not None and session.process.poll() is not None
+
+
+def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    window = object.__new__(driver.Win32WindowDriver)
+    window.hwnd = 1
+    window.pid = 2
+    now = 0.0
+
+    def elapse(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    def send(
+        _hwnd: int, message: int, _wparam: int, _value: int | str, _flags: int, timeout: int
+    ) -> tuple[int, int]:
+        if message == driver.win32con.WM_SETTEXT:
+            assert timeout == 8000
+            elapse(5)
+        else:
+            assert message == driver.win32con.BM_CLICK and timeout == 3000
+            elapse(2)
+        return 1, 1
+
+    monkeypatch.setattr(driver, "time", Mock(monotonic=lambda: now, sleep=elapse))
+    monkeypatch.setattr(driver.win32process, "GetWindowThreadProcessId", lambda _: (3, 2))
+    monkeypatch.setattr(driver.win32api, "GetCurrentThreadId", lambda: 4)
+    monkeypatch.setattr(driver.win32gui, "IsChild", lambda *_: True)
+    monkeypatch.setattr(driver.win32gui, "IsWindow", lambda _: True)
+    monkeypatch.setattr(driver.win32gui, "SendMessageTimeout", send)
+    monkeypatch.setattr(window, "controls", lambda: [
+        driver.DialogControl(5, "Edit", ""), driver.DialogControl(6, "Button", "Open"),
+    ])
+    with pytest.raises(InteractionTimeoutError) as caught:
+        window.set_filename("note.md")
+    assert caught.value.context["step"] == "dialog_close"
+    assert now == 8.0

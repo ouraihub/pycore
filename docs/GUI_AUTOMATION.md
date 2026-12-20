@@ -44,6 +44,10 @@ def test_document_workflow(gui_session_factory, executable, tmp_path):
 
 框架负责启动子进程、选择唯一 PID 所属窗口、准备焦点和 DPI 感知坐标、可选调整客户区、基线截图、诊断以及进程清理。初始化和业务断言失败均清理自有进程；清理失败不替换原始异常。禁止附加到用户已启动的实例或按进程名清理。`type_ascii()` 绕过当前 IME，`type_text()` 通过剪贴板粘贴，均不能替代真实输入法验收。
 
+原生文件对话框的填写、确认/取消和关闭等待共用 8 秒预算，超时抛出 `InteractionTimeoutError`（`GUI_INTERACTION_TIMEOUT`）。超时后不自动重发可能已被目标接收的消息；会话仍负责回收自有进程。
+
+在 pycore 仓库验收框架：`uv sync --locked --extra dev --extra gui --python 3.13`，再执行 `uv run --locked --extra dev --extra gui pytest -k test_gui tests`。GUI 合同测试只在平台或 Python 版本不支持时跳过；Windows Python 3.13 中依赖缺失或导入损坏均为收集错误。
+
 ## CLI 与证据
 
 ```powershell

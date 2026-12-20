@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-pytest.importorskip("pycore.gui", exc_type=ImportError)
+if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
+    pytest.skip("GUI tests require Windows Python 3.13", allow_module_level=True)
 
 from pycore.gui import GenericFrontend, GuiSession, WindowSnapshot, WindowSpec  # noqa: E402
 from pycore.gui.core.errors import CleanupError, WindowNotFoundError  # noqa: E402

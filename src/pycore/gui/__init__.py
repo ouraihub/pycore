@@ -5,7 +5,13 @@ from __future__ import annotations
 from pycore.foundation.process import ProcessLauncher, SubprocessLauncher
 
 from .core.contracts import FrontendAdapter, WindowDriver, WindowSnapshot, WindowSpec
-from .core.errors import ExitCode, GuiTestError, ScenarioAssertionError, WindowNotFoundError
+from .core.errors import (
+    ExitCode,
+    GuiTestError,
+    InteractionTimeoutError,
+    ScenarioAssertionError,
+    WindowNotFoundError,
+)
 from .core.frontend import GenericFrontend
 from .runtime.session import GuiSession
 
@@ -15,6 +21,7 @@ __all__ = [
     "GenericFrontend",
     "GuiSession",
     "GuiTestError",
+    "InteractionTimeoutError",
     "ProcessLauncher",
     "ScenarioAssertionError",
     "SubprocessLauncher",

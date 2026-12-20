@@ -26,7 +26,7 @@
 
 ## 日志规范
 
-`logger()` 输出 JSON Lines 到 stderr，首次建立日志处理器时读取 `LOG_LEVEL`，默认 INFO。`configure_logging(level=..., preference=...)` 可调整未来记录的阈值并返回有效级别及来源；CLI 参数和偏好存储由各宿主管理，基础库不写用户偏好。
+`logger()` 仅绑定记录器。第一次写日志或显式调用 `configure_logging()` 时才配置 stderr JSON Lines；首次自动配置读取当时的 `LOG_LEVEL`，默认 INFO。`configure_logging(level=..., preference=...)` 可调整未来记录的阈值并返回有效级别及来源；CLI 参数和偏好存储由各宿主管理，基础库不写用户偏好。
 
 ### 使用方式
 
