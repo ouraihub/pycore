@@ -20,7 +20,13 @@ class Result:
     artifacts: list[str] = field(default_factory=list)
 
     @classmethod
-    def ok(cls, output: str | dict | None = None, *, message: str = "", artifacts: list[str] | None = None) -> Result:
+    def ok(
+        cls,
+        output: str | dict | None = None,
+        *,
+        message: str = "",
+        artifacts: list[str] | None = None,
+    ) -> Result:
         if isinstance(output, dict):
             return cls(success=True, data=output, message=message, artifacts=artifacts or [])
         return cls(success=True, output=output or "", message=message, artifacts=artifacts or [])

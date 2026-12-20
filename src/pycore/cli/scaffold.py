@@ -56,8 +56,8 @@ _HELLO_TASK = dedent('''\
 
     def run(target: str = typer.Argument("world", help="Who to greet")):
         """Say hello."""
-        log.info("Hello", target=target)
-        typer.echo(f"Hello, {{target}}!")
+        log.info("Greeting", event="hello.start")
+        typer.echo(f"Hello, {target}!")
 ''')
 
 _TEST_HELLO = dedent('''\
@@ -148,7 +148,7 @@ _AGENTS = dedent('''\
     log = logger("fetch")
 
     def run(url: str = typer.Argument(...)):
-        log.info("Fetching", url=url)
+        log.info("Fetching", event="fetch.start")
         ...
     ```
 
@@ -212,8 +212,9 @@ _WORKFLOW = dedent('''\
           - run: uv sync
 
           - name: Execute
-            run: |
-              uv run python -m {name} ${{{{ inputs.action }}}} "${{{{ inputs.target }}}}" --output results.json
+            run: >-
+              uv run python -m {name} ${{{{ inputs.action }}}}
+              "${{{{ inputs.target }}}}" --output results.json
             env:
               CALLBACK_URL: ${{{{ inputs.callback_url || secrets.CALLBACK_URL }}}}
               CALLBACK_SECRET: ${{{{ secrets.CALLBACK_SECRET }}}}

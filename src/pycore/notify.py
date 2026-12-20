@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 
+from pycore.foundation.log import logger
 from pycore.http import HttpError, post
-from pycore.log import logger
 
 log = logger("notify")
 
@@ -19,7 +19,7 @@ def notify(message: str, *, channel: str | None = None) -> bool:
     elif channel == "feishu":
         return _send_feishu(message)
     else:
-        log.warning("No notify channel configured", channel=channel)
+        log.warning("No supported notify channel configured")
         return False
 
 

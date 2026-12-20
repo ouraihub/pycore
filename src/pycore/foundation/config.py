@@ -6,11 +6,9 @@ import os
 from pathlib import Path
 from typing import TypeVar, overload
 
+from .errors import ConfigError
+
 T = TypeVar("T")
-
-
-class ConfigError(Exception):
-    """Raised when a required config value is missing."""
 
 
 def load_dotenv(path: str = ".env") -> None:
@@ -39,7 +37,9 @@ def env(key: str, *, default: bool, cast: type[bool]) -> bool: ...
 def env(key: str, *, default: T, cast: type[T]) -> T: ...
 
 
-def env(key: str, *, default: T | None = None, cast: type[T] | None = None) -> T | str:  # type: ignore[assignment]
+def env(
+    key: str, *, default: T | None = None, cast: type[T] | None = None
+) -> T | str:
     """Get an environment variable with optional type casting."""
     value = os.environ.get(key)
     if value is None:
@@ -50,8 +50,16 @@ def env(key: str, *, default: T | None = None, cast: type[T] | None = None) -> T
     if cast is None:
         return value
     if cast is bool:
-        return value.lower() in ("1", "true", "yes")  # type: ignore[return-value]
-    return cast(value)  # type: ignore[return-value]
+        normalized = value.lower()
+        if normalized in ("1", "true", "yes", "on"):
+            return True  # type: ignore[return-value]
+        if normalized in ("0", "false", "no", "off"):
+            return False  # type: ignore[return-value]
+        raise ConfigError("Invalid environment value", field=key)
+    try:
+        return cast(value)
+    except (ValueError, TypeError) as exc:
+        raise ConfigError("Invalid environment value", field=key) from exc
 
 
 def require_env(key: str) -> str:

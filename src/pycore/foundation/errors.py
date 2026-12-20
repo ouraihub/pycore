@@ -16,7 +16,7 @@ class AppError(Exception):
         super().__init__(message)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"code": self.code, "message": self.message, **self.context}
+        return {**self.context, "code": self.code, "message": self.message}
 
 
 class ConfigError(AppError):

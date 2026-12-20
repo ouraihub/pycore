@@ -1,10 +1,16 @@
 """pycore — shared Python foundation for OurAIHub projects."""
 
-from pycore import constants
 from pycore.cli import create_app
-from pycore.concurrent import TaskResult, run_batch, run_parallel
-from pycore.config import env, load_dotenv, require_env
-from pycore.errors import (
+from pycore.foundation import constants
+from pycore.foundation.concurrent import (
+    TaskResult,
+    gather_async,
+    run_async,
+    run_batch,
+    run_parallel,
+)
+from pycore.foundation.config import env, load_dotenv, require_env
+from pycore.foundation.errors import (
     AppError,
     AuthError,
     ConfigError,
@@ -14,16 +20,20 @@ from pycore.errors import (
     RateLimitError,
     ValidationError,
 )
-# Backward compat alias
+from pycore.foundation.log import LogLevel, configure_logging, logger
+from pycore.foundation.registry import Registry
+from pycore.foundation.result import Result, output_result
+from pycore.foundation.trace import TraceContext
+
 TimeoutError = OperationTimeoutError
-from pycore.log import logger
-from pycore.registry import Registry
-from pycore.result import Result, output_result
 
 __all__ = [
     "Result",
     "output_result",
     "logger",
+    "configure_logging",
+    "LogLevel",
+    "TraceContext",
     "Registry",
     "env",
     "require_env",
@@ -31,6 +41,8 @@ __all__ = [
     "create_app",
     "run_parallel",
     "run_batch",
+    "run_async",
+    "gather_async",
     "TaskResult",
     "constants",
     "AppError",

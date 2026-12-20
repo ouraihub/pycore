@@ -1,20 +1,24 @@
 """pycore CLI — project scaffolding tool."""
 
+from __future__ import annotations
+
 from pathlib import Path
-from typing import Optional
+from typing import Annotated
 
 import typer
 
-from pycore.init import init_project
+from .scaffold import init_project
 
 app = typer.Typer(name="pycore", no_args_is_help=True)
 
 
 @app.command()
 def init(
-    name: str = typer.Argument(..., help="Project name"),
-    directory: Optional[Path] = typer.Option(None, "--dir", help="Target directory (default: ./<name>)"),
-):
+    name: Annotated[str, typer.Argument(help="Project name")],
+    directory: Annotated[
+        Path | None, typer.Option("--dir", help="Target directory (default: ./<name>)")
+    ] = None,
+) -> None:
     """Create a new pycore-based project."""
     root = init_project(name, directory)
     typer.echo(f"✅ Created project: {root}")

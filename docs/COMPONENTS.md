@@ -58,9 +58,9 @@ output_result(result)  # 打印到 stdout，如果设了 RESULT_FILE 也写文�
 from pycore import logger
 
 log = logger("my_module")
-log.info("Fetching", url="https://...", timeout=30)
-log.error("Failed", error=str(e), status=500)
-# 输出到 stderr: {"ts":"...","level":"info","module":"my_module","msg":"Fetching","url":"...","timeout":30}
+log.info("Fetching", event="fetch.start", timeout=30)
+log.error("Fetch failed", event="fetch.failed", status=500)
+# stderr JSON Lines: ts、level、module、msg 和结构化字段。
 ```
 
 ### Config
@@ -87,7 +87,7 @@ resp = post("https://api.example.com/submit", json={"key": "value"})
 try:
     resp = get(url)
 except HttpError as e:
-    print(f"HTTP {e.status}: {e.body}")
+    print(f"HTTP {e.status}")
 ```
 
 ### Notify
@@ -136,7 +136,7 @@ for r in results:
 ```python
 from pycore import ValidationError, ExternalServiceError
 
-raise ValidationError("Invalid URL", url=url)
+raise ValidationError("Invalid URL", field="url")
 raise ExternalServiceError("API failed", service="feishu", status=403)
 
 # 异常层级：

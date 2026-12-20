@@ -1,0 +1,55 @@
+# Windows GUI 实窗测试
+
+## 安装与迁移
+
+在 **Windows CPython 3.13** 的应用测试项目中安装，不需要更改应用的 Zig/C 构建。需要已解锁、可交互的 Windows 桌面；使用同一个桌面的场景串行执行，不并发争抢焦点。`pycore` 默认安装不加载或安装 GUI 平台依赖。项目自己声明 pytest，只有通过 pytest 运行时才需要它。
+
+```powershell
+uv add --dev "pycore[gui] @ git+https://github.com/ouraihub/pycore.git" pytest
+uv sync --locked
+```
+
+消费者应固定 Git 提交并提交自己的 `uv.lock`，不依赖浮动分支。旧 `aether-windows-gui-tests` 改为 `pycore[gui]`，导入从 `gui_testkit` 改为 `pycore.gui`，pytest 插件改为 `pycore.gui.testing.pytest_plugin`；CLI 命令仍是 `gui-test`。
+
+## pytest 接入
+
+在测试项目的 `conftest.py` 注册：
+
+```python
+pytest_plugins = ["pycore.gui.testing.pytest_plugin"]
+```
+
+产品负责准备 EXE、临时文件、配置目录、窗口标识和业务动作：
+
+```python
+from pycore.gui import GenericFrontend, SubprocessLauncher, WindowSpec
+
+
+def test_document_workflow(gui_session_factory, executable, tmp_path):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    frontend = GenericFrontend("example", WindowSpec(title="Verified title"))
+    launcher = SubprocessLauncher(env_overrides={"LOCALAPPDATA": str(profile)})
+    with gui_session_factory(
+        executable,
+        frontend,
+        evidence_dir=tmp_path / "evidence",
+        client_size=(1000, 700),
+        process_launcher=launcher,
+    ) as session:
+        open_edit_save_and_assert(session, tmp_path)
+```
+
+`open_edit_save_and_assert` 由产品实现，必须断言实际业务结果；截图只证明可见状态。窗口标题、类名及控件选择器从真实应用取得。启动器仅覆盖子进程环境，不修改调用者；应用若在 EXE 旁写设置，另准备隔离的 EXE 目录。
+
+框架负责启动子进程、选择唯一 PID 所属窗口、准备焦点和 DPI 感知坐标、可选调整客户区、基线截图、诊断以及进程清理。初始化和业务断言失败均清理自有进程；清理失败不替换原始异常。禁止附加到用户已启动的实例或按进程名清理。`type_ascii()` 绕过当前 IME，`type_text()` 通过剪贴板粘贴，均不能替代真实输入法验收。
+
+## CLI 与证据
+
+```powershell
+uv run gui-test --exe path/to/app.exe --app-name example --window-title "Verified title" --scenario baseline --evidence build/gui-evidence
+```
+
+可用 `--window-class` 收窄匹配，或用 `--window-title-contains` 替代精确标题；`--arg` 可重复传入产品参数。退出码：`0` 通过、`1` 业务断言失败、`2` 配置错误、`3` 自动化失败、`4` 清理失败。
+
+pytest 工厂写 `run.jsonl`、截图及几何 sidecar；CLI 额外写 `report.json`。JSONL 保留窗口 PID/HWND、操作步骤与结果，并以会话 Trace ID 关联。交互日志不记录输入值、原始异常和完整文件路径；截图及 sidecar 仍可能包含窗口标题和画面，必须使用临时测试数据并把证据目录视为非公开产物。CLI 报告使用稳定错误分类，不输出原始异常正文。

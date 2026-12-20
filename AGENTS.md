@@ -19,9 +19,9 @@ uv run ruff check src/ # lint
 ## 架构约束
 
 - **零业务逻辑** — 不放 AI 调用、Playwright、fetcher 实现等业务代码
-- **最少依赖** — 运行时只依赖 typer，其余用标准库
-- **每个模块一个文件** — 不拆子目录（除非模块超过 200 行）
-- **所有公共 API 从 `__init__.py` 导出** — 用户只需 `from pycore import xxx`
+- **最少依赖** — 默认运行时只依赖 Typer。Windows GUI 的原生依赖只在 `gui` extra 中声明，不从根包加载。
+- **按职责分包** — 共用基础能力放 `foundation/`，CLI 入口与脚手架放 `cli/`。已公开的单文件组件保持独立，不为一个文件另建目录。
+- **公开入口** — 通用 API 从根 `__init__.py` 导出；独立组件使用 README 中的公开导入路径。内部目录不构成公共 API。
 
 ## 代码规范
 
@@ -30,14 +30,14 @@ uv run ruff check src/ # lint
 - 所有函数有类型注解（参数 + 返回值）
 - 所有模块有 docstring
 - 用 `from __future__ import annotations`
-- 日志用 `pycore.log.logger()`，不用 print
-- 异常用 `pycore.errors` 层级，不裸抛 Exception
+- 日志用 `pycore.logger()`，不用 print
+- 应用层异常继承 `pycore.AppError`；配置错误使用同一个公开 `ConfigError`。传输组件可保留自己的异常类型，在应用边界转换。
 - 新功能必须有测试
 
 ### 风格
 
 - ruff 规则：`E, F, I, N, UP, ANN, B, SIM`（ANN401 忽略）
-- 行宽 100
+- Python 行宽目标 88、常规上限 100；职责、行数和例外规则见 [工程规范](docs/CONVENTIONS.md#设计原则与规模)。
 - 用 dataclass 而不是 dict 传递结构化数据
 - 用 `|` 语法而不是 `Optional[]`（Python 3.11+）
 
@@ -47,7 +47,7 @@ uv run ruff check src/ # lint
 
 | 路径 | 允许放什么 | 禁止 |
 |------|-----------|------|
-| `src/pycore/` | Python 模块（`.py`） | 子目录、非 Python 文件 |
+| `src/pycore/` | Python 模块、按职责分组的子包、`py.typed` | 业务代码、构建产物 |
 | `tests/` | 测试文件（`test_*.py`） | 子目录、fixture 数据文件 |
 | `docs/` | Markdown 文档 | 代码文件 |
 | 根目录 | 仅配置文件（见下方列表） | 新建任何其他文件 |
@@ -66,15 +66,14 @@ uv.lock
 **绝对禁止：**
 
 - ❌ 在根目录创建新文件夹（`utils/`、`scripts/`、`lib/`、`examples/` 等）
-- ❌ 在 `src/pycore/` 下创建子目录（所有模块平铺为单文件）
 - ❌ 创建 `__pycache__`、`.venv`、`dist/` 等构建产物
 - ❌ 创建临时文件、scratch 文件、notebook 文件
 - ❌ 在 `tests/` 下创建子目录
 
 **如果需要新模块：**
 
-1. 在 `src/pycore/` 下创建 `xxx.py`（单文件，不超过 200 行）
-2. 如果逻辑超过 200 行，先讨论是否应该拆分，不要自行创建子目录
+1. 优先放入已有职责包；独立能力可使用一个模块，不按行数机械分包。
+2. 手写文件超过 300 行必须审查职责，超过 500 行不得交付；不机械拆分。
 
 **如果需要新文档：**
 
@@ -84,8 +83,8 @@ uv.lock
 
 ### 新增模块
 
-1. 在 `src/pycore/` 下创建 `xxx.py`
-2. 在 `__init__.py` 中导出公共 API
+1. 在 `src/pycore/` 下按职责落位。
+2. 在相应公共入口导出约定的 API。
 3. 在 `tests/test_core.py` 中添加测试类 `TestXxx`
 4. 在 `README.md` 模块一览表中添加一行
 5. 跑 `uv run ruff check src/ && uv run pytest` 确认通过
@@ -114,7 +113,7 @@ uv run pytest -k "TestRetry"  # 单个类
 uv run pytest --tb=short      # 简短错误
 ```
 
-所有测试在 `tests/test_core.py`，按模块分 class：
+基础行为在 `tests/test_core.py`，GUI 合同测试在 `tests/test_gui_*.py`；GUI 验证需 Windows CPython 3.13，同时安装 `dev` 与 `gui` extras。基础测试按模块分 class：
 - `TestResult`
 - `TestConfig`
 - `TestLogger`
@@ -124,23 +123,8 @@ uv run pytest --tb=short      # 简短错误
 
 ## 文件结构
 
-```
-src/pycore/
-├── __init__.py      # 公共 API（所有导出在这里）
-├── py.typed         # PEP 561 类型标记
-├── cli.py           # Typer + tasks/ 自动扫描
-├── concurrent.py    # run_parallel / run_batch / run_async
-├── config.py        # env() / require_env() / load_dotenv()
-├── constants.py     # 通用常量
-├── errors.py        # AppError 异常层级
-├── http.py          # get() / post() + 重试 + 超时
-├── log.py           # 结构化 JSON 日志
-├── notify.py        # Telegram / 飞书通知
-├── result.py        # Result 数据类 + output_result()
-└── retry.py         # @retry 装饰器
-tests/
-└── test_core.py     # 所有测试
-```
+模块落位与依赖方向见 [架构设计](docs/DESIGN.md#模块结构)。
+测试保留在 `tests/`，下游以 [README](README.md#模块一览) 的导入为准。
 
 ## 关键设计决策
 
@@ -155,5 +139,5 @@ tests/
 
 ## 规范文档
 
-- `docs/CONVENTIONS.md` — 日志规则 + 异常处理规则（必读）
+- `docs/CONVENTIONS.md` — 设计、规模、日志与异常规范（必读）
 - `docs/DESIGN.md` — 架构设计 + 下游项目使用方式

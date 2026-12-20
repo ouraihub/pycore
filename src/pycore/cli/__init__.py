@@ -8,7 +8,7 @@ from typing import Any
 
 import typer
 
-from pycore.callback import callback as callback_cmd
+from .callback import callback as callback_cmd
 
 
 def create_app(name: str, *, tasks_package: str = "tasks") -> typer.Typer:

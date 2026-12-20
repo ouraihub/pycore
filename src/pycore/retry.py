@@ -7,7 +7,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, TypeVar
 
-from pycore.log import logger
+from pycore.foundation.log import logger
 
 log = logger("retry")
 
@@ -48,19 +48,12 @@ def retry(
                 except exceptions as e:
                     last_exception = e
                     if attempt == max_attempts:
-                        log.error(
-                            "All retries exhausted",
-                            func=fn.__name__,
-                            attempt=attempt,
-                            error=str(e),
-                        )
                         raise
                     log.warning(
                         "Retrying",
-                        func=fn.__name__,
+                        event="retry.scheduled",
                         attempt=attempt,
                         next_delay=current_delay,
-                        error=str(e),
                     )
                     time.sleep(current_delay)
                     current_delay = min(current_delay * backoff, max_delay)

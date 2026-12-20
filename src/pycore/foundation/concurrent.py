@@ -8,10 +8,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from pycore.log import logger
-
-log = logger("concurrent")
-
 T = TypeVar("T")
 
 
@@ -56,7 +52,6 @@ def run_parallel(
                 value = future.result()
                 results.append(TaskResult(key=key, success=True, value=value))
             except Exception as e:
-                log.error("Parallel task failed", task=key, error=str(e))
                 results.append(TaskResult(key=key, success=False, error=str(e)))
 
     return results
@@ -96,7 +91,6 @@ async def run_async(
             value = await loop.run_in_executor(None, fn)
             return TaskResult(key=key, success=True, value=value)
         except Exception as e:
-            log.error("Async task failed", task=key, error=str(e))
             return TaskResult(key=key, success=False, error=str(e))
 
     completed = await asyncio.gather(*[_run(k, fn) for k, fn in tasks.items()])
@@ -118,7 +112,6 @@ async def gather_async(
             value = await coro
             return TaskResult(key=key, success=True, value=value)
         except Exception as e:
-            log.error("Gather task failed", task=key, error=str(e))
             return TaskResult(key=key, success=False, error=str(e))
 
     completed = await asyncio.gather(*[_wrap(k, c) for k, c in tasks.items()])

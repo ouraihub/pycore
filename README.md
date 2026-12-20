@@ -8,6 +8,10 @@ Python 项目共享基础库 + 微框架 — 一条命令创建项目，内置 C
 uv add "pycore @ git+https://github.com/ouraihub/pycore.git"
 ```
 
+## Windows GUI 测试
+
+在 Windows CPython 3.13 的测试项目安装 `pycore[gui]`；项目另行声明 pytest，只在测试环境启用 GUI。产品不复制框架代码，也无需修改应用的 Zig/C 构建。参见 [GUI 接入指南](docs/GUI_AUTOMATION.md)。
+
 ## 创建新项目
 
 ```bash
@@ -49,7 +53,7 @@ log = logger("fetch")
 
 def run(url: str = typer.Argument(..., help="URL to fetch")):
     """抓取 URL"""
-    log.info("Fetching", url=url)
+    log.info("Fetching", event="fetch.start")
     resp = get(f"https://r.jina.ai/{url}", headers={"Accept": "text/markdown"})
     typer.echo(resp.body)
 ```
@@ -71,6 +75,8 @@ uv run python -m myproject callback --file results.json
 
 ## 模块一览
 
+源码按基础能力（`foundation/`）和 CLI（`cli/`）分包；HTTP、通知与重试保持独立组件。下游使用表中的公开入口。依赖方向和旧导入迁移见 [架构设计](docs/DESIGN.md#模块结构)。
+
 | 模块 | 导入 | 用途 |
 |------|------|------|
 | 脚手架 | `pycore init` | 生成新项目 |
@@ -80,7 +86,7 @@ uv run python -m myproject callback --file results.json
 | 配置 | `from pycore import env, require_env, load_dotenv` | 环境变量 + .env |
 | HTTP | `from pycore.http import get, post` | 请求 + 重试 + 超时 |
 | 通知 | `from pycore.notify import notify` | Telegram/飞书 |
-| 并发 | `from pycore import run_parallel, run_batch` | 多线程/异步 |
+| 并发 | `from pycore import run_parallel, run_batch, run_async, gather_async` | 多线程/异步 |
 | 异常 | `from pycore import AppError, ExternalServiceError, ...` | 统一异常层级 |
 | 结果 | `from pycore import Result, output_result` | 统一输出（str 或 dict） |
 | 注册表 | `from pycore import Registry` | 装饰器自动注册 + 按名查找 |
@@ -206,6 +212,6 @@ uv run ruff check src/
 
 ## 规范文档
 
-- [CONVENTIONS.md](./docs/CONVENTIONS.md) — 日志规范 + 异常处理规范
+- [CONVENTIONS.md](./docs/CONVENTIONS.md) — 设计、规模、日志与异常规范
 - [DESIGN.md](./docs/DESIGN.md) — 架构设计
 - [COMPONENTS.md](./docs/COMPONENTS.md) — 模块详细说明
