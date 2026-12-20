@@ -14,7 +14,7 @@ from pycore.foundation.trace import TraceContext
 
 _FIELDS = frozenset({"scenario", "pid", "hwnd", "exe", "step", "result", "code"})
 _DETAILS = frozenset({
-    "x", "y", "screen_x", "screen_y", "width", "height", "result", "characters",
+    "x", "y", "screen_x", "screen_y", "width", "height", "dpi", "result", "characters",
     "replace", "class_name", "client", "reason", "virtual_key", "ctrl", "shift",
     "alt", "count", "cancel", "diagnostic", "image",
 })

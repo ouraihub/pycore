@@ -109,10 +109,45 @@ class GuiSession:
                     extra={"event": "window_matched", "pid": self.pid,
                            "hwnd": hwnd, "step": "main_window"},
                 )
-                return Win32WindowDriver(self.pid, hwnd, self.logger)
+                return Win32WindowDriver(self.pid, hwnd, self.logger,
+                                         self.adapter.main_window)
             time.sleep(0.05)
         raise WindowNotFoundError(
             f"No window matching {self.adapter.main_window!r} for PID {self.pid}"
+        )
+
+    def refresh_main_window(self) -> WindowDriver:
+        """Re-resolve a stable main window after a modal transition."""
+        assert self.process is not None
+        deadline = time.monotonic() + self.window_timeout
+        candidate = None
+        stable_since = 0.0
+        while time.monotonic() < deadline:
+            matches = [
+                hwnd for hwnd in owned_windows(self.pid)
+                if matches_window(hwnd, self.adapter.main_window)
+            ]
+            hwnd = unique_window(matches, self.adapter.main_window, self.pid)
+            now = time.monotonic()
+            if hwnd is None:
+                candidate = None
+                stable_since = 0.0
+            elif hwnd != candidate:
+                candidate = hwnd
+                stable_since = now
+            elif now - stable_since >= 0.25:
+                self.window = Win32WindowDriver(
+                    self.pid, hwnd, self.logger, self.adapter.main_window
+                )
+                self.logger.info(
+                    "window_refreshed",
+                    extra={"event": "window_refreshed", "pid": self.pid,
+                           "hwnd": hwnd, "step": "main_window"},
+                )
+                return self.window
+            time.sleep(0.05)
+        raise WindowNotFoundError(
+            f"No stable window matching {self.adapter.main_window!r} for PID {self.pid}"
         )
 
     def wait_window(
@@ -139,7 +174,7 @@ class GuiSession:
                     extra={"event": "window_matched", "pid": self.pid,
                            "hwnd": hwnd, "step": "wait_window"},
                 )
-                return Win32WindowDriver(self.pid, hwnd, self.logger)
+                return Win32WindowDriver(self.pid, hwnd, self.logger, spec)
             time.sleep(0.05)
         raise WindowNotFoundError(
             f"No window matching {spec!r} for PID {self.pid}"
@@ -151,6 +186,10 @@ class GuiSession:
         )
 
     def capture(self, name: str) -> None:
+        if isinstance(self.window, Win32WindowDriver) and not win32gui.IsWindow(
+            self.window.hwnd
+        ):
+            self.refresh_main_window()
         assert self.window is not None
         snapshot = self.window.screenshot(self.evidence_dir / f"{name}.png")
         self.logger.info(

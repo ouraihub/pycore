@@ -13,12 +13,14 @@ from .core.errors import (
     WindowNotFoundError,
 )
 from .core.frontend import GenericFrontend
+from .core.geometry import ClientGeometry
 from .runtime.session import GuiSession
 
 __all__ = [
     "ExitCode",
     "FrontendAdapter",
     "GenericFrontend",
+    "ClientGeometry",
     "GuiSession",
     "GuiTestError",
     "InteractionTimeoutError",

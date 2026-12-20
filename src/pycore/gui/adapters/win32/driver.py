@@ -13,6 +13,7 @@ from math import ceil
 from pathlib import Path
 
 from ...core.contracts import DialogControl, WindowSnapshot, WindowSpec
+from ...core.geometry import ClientGeometry
 from ...core.errors import (
     ControlNotFoundError,
     FocusError,
@@ -67,11 +68,13 @@ def matches_window(hwnd: int, spec: WindowSpec) -> bool:
 
 class Win32WindowDriver:
     def __init__(
-        self, pid: int, hwnd: int, logger: logging.Logger | None = None
+        self, pid: int, hwnd: int, logger: logging.Logger | None = None,
+        spec: WindowSpec | None = None,
     ) -> None:
         self.pid = pid
         self.hwnd = hwnd
         self.logger = logger
+        self.spec = spec
         self._verify_owner()
 
     def _step(self, action: str, **details: object) -> None:
@@ -103,8 +106,25 @@ class Win32WindowDriver:
             f"target_rect={win32gui.GetWindowRect(self.hwnd)}"
         )
 
+    def _rebind(self) -> bool:
+        if self.spec is None:
+            return False
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            matches = [
+                hwnd for hwnd in owned_windows(self.pid)
+                if matches_window(hwnd, self.spec)
+            ]
+            if len(matches) == 1:
+                old = self.hwnd
+                self.hwnd = matches[0]
+                self._step("window_rebound", old_hwnd=old, new_hwnd=self.hwnd)
+                return True
+            time.sleep(0.05)
+        return False
+
     def _verify_owner(self) -> None:
-        if not win32gui.IsWindow(self.hwnd):
+        if not win32gui.IsWindow(self.hwnd) and not self._rebind():
             raise WindowOwnershipError(f"HWND {self.hwnd:#x} no longer exists")
         _, actual_pid = win32process.GetWindowThreadProcessId(self.hwnd)
         if actual_pid != self.pid:
@@ -124,6 +144,17 @@ class Win32WindowDriver:
             client_rect=win32gui.GetClientRect(self.hwnd),
             dpi=ctypes.windll.user32.GetDpiForWindow(self.hwnd),
         )
+
+    def geometry(self) -> ClientGeometry:
+        """Return current physical client dimensions and monitor DPI."""
+        snapshot = self.snapshot()
+        _, _, width, height = snapshot.client_rect
+        return ClientGeometry(width, height, snapshot.dpi)
+
+    def client_point(self, x: float, y: float) -> tuple[int, int]:
+        """Resolve a normalized client point and validate its bounds."""
+        geometry = self.geometry()
+        return geometry.require_inside(*geometry.from_fraction(x, y))
 
     def focus(self) -> None:
         self._verify_owner()
@@ -147,15 +178,24 @@ class Win32WindowDriver:
                         attached.append(thread)
                 if win32gui.IsIconic(self.hwnd):
                     win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
-                win32gui.SetWindowPos(
-                    self.hwnd,
-                    win32con.HWND_TOP,
-                    0,
-                    0,
-                    0,
-                    0,
-                    win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW,
-                )
+                try:
+                    win32gui.SetWindowPos(
+                        self.hwnd,
+                        win32con.HWND_TOP,
+                        0,
+                        0,
+                        0,
+                        0,
+                        win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
+                        win32con.SWP_SHOWWINDOW,
+                    )
+                except pywintypes.error as exc:
+                    if exc.winerror != 1400 or not self._rebind():
+                        raise
+                    target_thread, _ = win32process.GetWindowThreadProcessId(
+                        self.hwnd
+                    )
+                    continue
                 win32gui.BringWindowToTop(self.hwnd)
                 user32.SetForegroundWindow(self.hwnd)
                 user32.SetActiveWindow(self.hwnd)
