@@ -25,6 +25,7 @@ from .platform import ImageGrab, pywintypes, win32api, win32con, win32gui, win32
 
 _INTERACTION_TIMEOUT = 8.0
 _ERROR_TIMEOUT = 1460  # WinError.h: ERROR_TIMEOUT
+_FILENAME_CONTROL_ID = 0x0480  # edt1 in the standard common-dialog template.
 
 
 @contextmanager
@@ -278,6 +279,12 @@ class Win32WindowDriver:
         self.send_key(ord("V"), ctrl=True)
         self._step("type_text", characters=len(text), replace=replace)
 
+    def find_control_by_id(self, control_id: int) -> DialogControl:
+        candidates = [item for item in self.controls() if item.control_id == control_id]
+        if not candidates:
+            raise ControlNotFoundError(f"Control not found id={control_id}")
+        return candidates[0]
+
     def _find_control(self, text: str, class_name: str | None) -> DialogControl:
         candidates = [
             item for item in self.controls()
@@ -426,6 +433,9 @@ class Win32WindowDriver:
                         hwnd,
                         win32gui.GetClassName(hwnd),
                         win32gui.GetWindowText(hwnd),
+                        win32gui.GetDlgCtrlID(hwnd),
+                        bool(win32gui.IsWindowVisible(hwnd)),
+                        bool(win32gui.IsWindowEnabled(hwnd)),
                     )
                 )
             return True
@@ -437,38 +447,21 @@ class Win32WindowDriver:
     def set_filename(self, filename: str, *, cancel: bool = False) -> None:
         deadline = time.monotonic() + _INTERACTION_TIMEOUT
         controls = self.controls()
-        buttons = [
-            item for item in controls
-            if item.class_name == "Button"
-            and win32gui.IsWindowVisible(item.hwnd)
+        usable = {
+            win32gui.GetDlgCtrlID(item.hwnd): item
+            for item in controls
+            if win32gui.IsWindowVisible(item.hwnd)
             and win32gui.IsWindowEnabled(item.hwnd)
-        ]
-        if cancel:
-            button = next(
-                (item for item in buttons if item.text in ("取消", "Cancel")),
-                None,
-            )
-        else:
-            edits = [
-                item for item in controls
-                if item.class_name == "Edit"
-                and win32gui.IsWindowVisible(item.hwnd)
-                and win32gui.IsWindowEnabled(item.hwnd)
-            ]
-            if not edits:
-                raise ControlNotFoundError(f"Filename edit not found: {controls!r}")
-            button = next(
-                (
-                    item
-                    for item in buttons
-                    if item.text.startswith(("打开", "保存", "另存为", "Open", "Save"))
-                ),
-                None,
-            )
+        }
+        button_id = win32con.IDCANCEL if cancel else win32con.IDOK
+        button = usable.get(button_id)
+        edit = None if cancel else usable.get(_FILENAME_CONTROL_ID)
+        if not cancel and edit is None:
+            raise ControlNotFoundError("Standard filename edit control not found")
         if button is None:
             raise ControlNotFoundError(f"Dialog action button not found: {controls!r}")
         if not cancel and not self._send_control_message(
-            edits[-1].hwnd, win32con.WM_SETTEXT, filename, deadline, step="set_filename"
+            edit.hwnd, win32con.WM_SETTEXT, filename, deadline, step="set_filename"
         ):
             raise InteractionError("Native dialog rejected the filename")
         self._send_control_message(

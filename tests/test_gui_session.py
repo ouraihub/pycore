@@ -199,9 +199,9 @@ atom = gui.RegisterClass(window_class)
 parent = gui.CreateWindow(atom, "pycore timeout test", c.WS_OVERLAPPEDWINDOW,
                           0, 0, 200, 100, 0, 0, instance, None)
 style = c.WS_CHILD | c.WS_VISIBLE
-edit = gui.CreateWindow("Edit", "", style, 0, 0, 100, 20, parent, 0, instance, None)
-button = gui.CreateWindow("Button", "Open", style, 0, 30, 100, 20,
-                          parent, 0, instance, None)
+edit = gui.CreateWindow("Edit", "", style, 0, 0, 100, 20, parent, 0x480, instance, None)
+button = gui.CreateWindow("Button", "", style, 0, 30, 100, 20,
+                          parent, c.IDOK, instance, None)
 handle, blocked = edit, c.WM_SETTEXT
 
 def intercept(hwnd, message, wparam, lparam):
@@ -240,6 +240,19 @@ gui.PumpMessages()
     assert session.process is not None and session.process.poll() is not None
 
 
+def test_find_control_by_id_ignores_control_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    window = object.__new__(driver.Win32WindowDriver)
+    monkeypatch.setattr(window, "controls", lambda: [
+        driver.DialogControl(7, "Edit", "", 0x481, False, True),
+        driver.DialogControl(6, "Button", "Localized action", driver.win32con.IDOK, True, True),
+        driver.DialogControl(5, "Edit", "", 0x480, True, True),
+    ])
+    assert window.find_control_by_id(0x480) == driver.DialogControl(
+        5, "Edit", "", 0x480, True, True
+    )
+    assert window.find_control_by_id(driver.win32con.IDOK).hwnd == 6
+
+
 def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     window = object.__new__(driver.Win32WindowDriver)
     window.hwnd = 1
@@ -269,14 +282,15 @@ def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(driver.win32gui, "IsChild", lambda *_: True)
     monkeypatch.setattr(driver.win32gui, "IsWindow", lambda _: True)
     monkeypatch.setattr(driver.win32gui, "SendMessageTimeout", send)
-    monkeypatch.setattr(driver.win32gui, "GetDlgCtrlID", lambda hwnd: hwnd)
+    control_ids = {5: 0x480, 6: driver.win32con.IDOK, 7: 0x481}
+    monkeypatch.setattr(driver.win32gui, "GetDlgCtrlID", lambda hwnd: control_ids[hwnd])
     monkeypatch.setattr(driver.win32gui, "IsWindowVisible", lambda hwnd: hwnd != 7)
     monkeypatch.setattr(driver.win32gui, "IsWindowEnabled", lambda _: True)
     monkeypatch.setattr(driver.win32gui, "GetWindowRect", lambda hwnd: (0, 0, hwnd, hwnd))
     monkeypatch.setattr(window, "controls", lambda: [
-        driver.DialogControl(5, "Edit", ""),
-        driver.DialogControl(6, "Button", "Open"),
-        driver.DialogControl(7, "Edit", ""),
+        driver.DialogControl(7, "Edit", "", 0x481, False, True),
+        driver.DialogControl(6, "Button", "Localized action", driver.win32con.IDOK, True, True),
+        driver.DialogControl(5, "Edit", "", 0x480, True, True),
     ])
     with pytest.raises(InteractionTimeoutError) as caught:
         window.set_filename("note.md")
