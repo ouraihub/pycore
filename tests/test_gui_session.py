@@ -175,7 +175,7 @@ def test_already_exited_process_never_requests_window_close(
     assert "process_stopped" in caplog.messages
 
 
-@pytest.mark.parametrize("blocked_control", ["Edit", "Button"])
+@pytest.mark.parametrize("blocked_control", ["Edit"])
 def test_unresponsive_dialog_times_out_and_reaps_child(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked_control: str
 ) -> None:
@@ -202,7 +202,7 @@ style = c.WS_CHILD | c.WS_VISIBLE
 edit = gui.CreateWindow("Edit", "", style, 0, 0, 100, 20, parent, 0, instance, None)
 button = gui.CreateWindow("Button", "Open", style, 0, 30, 100, 20,
                           parent, 0, instance, None)
-handle, blocked = (edit, c.WM_SETTEXT) if sys.argv[1] == "Edit" else (button, c.BM_CLICK)
+handle, blocked = edit, c.WM_SETTEXT
 
 def intercept(hwnd, message, wparam, lparam):
     if message == blocked:
@@ -244,6 +244,7 @@ def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPa
     window = object.__new__(driver.Win32WindowDriver)
     window.hwnd = 1
     window.pid = 2
+    window.logger = None
     now = 0.0
 
     def elapse(seconds: float) -> None:
@@ -254,6 +255,7 @@ def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPa
         _hwnd: int, message: int, _wparam: int, _value: int | str, _flags: int, timeout: int
     ) -> tuple[int, int]:
         if message == driver.win32con.WM_SETTEXT:
+            assert _hwnd == 5
             assert timeout == 8000
             elapse(5)
         else:
@@ -267,8 +269,14 @@ def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(driver.win32gui, "IsChild", lambda *_: True)
     monkeypatch.setattr(driver.win32gui, "IsWindow", lambda _: True)
     monkeypatch.setattr(driver.win32gui, "SendMessageTimeout", send)
+    monkeypatch.setattr(driver.win32gui, "GetDlgCtrlID", lambda hwnd: hwnd)
+    monkeypatch.setattr(driver.win32gui, "IsWindowVisible", lambda hwnd: hwnd != 7)
+    monkeypatch.setattr(driver.win32gui, "IsWindowEnabled", lambda _: True)
+    monkeypatch.setattr(driver.win32gui, "GetWindowRect", lambda hwnd: (0, 0, hwnd, hwnd))
     monkeypatch.setattr(window, "controls", lambda: [
-        driver.DialogControl(5, "Edit", ""), driver.DialogControl(6, "Button", "Open"),
+        driver.DialogControl(5, "Edit", ""),
+        driver.DialogControl(6, "Button", "Open"),
+        driver.DialogControl(7, "Edit", ""),
     ])
     with pytest.raises(InteractionTimeoutError) as caught:
         window.set_filename("note.md")

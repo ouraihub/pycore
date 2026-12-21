@@ -13,7 +13,6 @@ from math import ceil
 from pathlib import Path
 
 from ...core.contracts import DialogControl, WindowSnapshot, WindowSpec
-from ...core.geometry import ClientGeometry
 from ...core.errors import (
     ControlNotFoundError,
     FocusError,
@@ -21,6 +20,7 @@ from ...core.errors import (
     InteractionTimeoutError,
     WindowOwnershipError,
 )
+from ...core.geometry import ClientGeometry
 from .platform import ImageGrab, pywintypes, win32api, win32con, win32gui, win32process
 
 _INTERACTION_TIMEOUT = 8.0
@@ -437,14 +437,24 @@ class Win32WindowDriver:
     def set_filename(self, filename: str, *, cancel: bool = False) -> None:
         deadline = time.monotonic() + _INTERACTION_TIMEOUT
         controls = self.controls()
-        buttons = [item for item in controls if item.class_name == "Button"]
+        buttons = [
+            item for item in controls
+            if item.class_name == "Button"
+            and win32gui.IsWindowVisible(item.hwnd)
+            and win32gui.IsWindowEnabled(item.hwnd)
+        ]
         if cancel:
             button = next(
                 (item for item in buttons if item.text in ("取消", "Cancel")),
                 None,
             )
         else:
-            edits = [item for item in controls if item.class_name == "Edit"]
+            edits = [
+                item for item in controls
+                if item.class_name == "Edit"
+                and win32gui.IsWindowVisible(item.hwnd)
+                and win32gui.IsWindowEnabled(item.hwnd)
+            ]
             if not edits:
                 raise ControlNotFoundError(f"Filename edit not found: {controls!r}")
             button = next(
