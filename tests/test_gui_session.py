@@ -258,6 +258,32 @@ def test_find_control_by_id_ignores_control_order(monkeypatch: pytest.MonkeyPatc
     assert window.find_control_by_id(0x047C).hwnd == 9
 
 
+def test_filename_edit_fallback_requires_one_visible_enabled_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    window = object.__new__(driver.Win32WindowDriver)
+    controls = [
+        driver.DialogControl(5, "ComboBox", "", 1001, True, True),
+        driver.DialogControl(6, "Button", "Localized action", driver.win32con.IDOK, True, True),
+        driver.DialogControl(7, "Edit", "", 1002, False, True),
+    ]
+    monkeypatch.setattr(window, "controls", lambda: controls)
+    control_ids = {item.hwnd: item.control_id for item in controls}
+    monkeypatch.setattr(driver.win32gui, "GetDlgCtrlID", lambda hwnd: control_ids[hwnd])
+    monkeypatch.setattr(driver.win32gui, "IsWindowVisible", lambda hwnd: hwnd != 7)
+    monkeypatch.setattr(driver.win32gui, "IsWindowEnabled", lambda _: True)
+    monkeypatch.setattr(driver.win32process, "GetWindowThreadProcessId", lambda _: (3, 2))
+    monkeypatch.setattr(driver.win32api, "GetCurrentThreadId", lambda: 4)
+    monkeypatch.setattr(driver.win32gui, "IsChild", lambda *_: True)
+    monkeypatch.setattr(driver.win32gui, "SendMessageTimeout", lambda *_: (1, 1))
+    monkeypatch.setattr(driver.win32gui, "IsWindow", lambda _: False)
+    assert driver._filename_control(controls).hwnd == 5
+
+    controls.append(driver.DialogControl(8, "Edit", "", 1003, True, True))
+    with pytest.raises(driver.ControlNotFoundError, match="candidate IDs"):
+        driver._filename_control(controls)
+
+
 def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     window = object.__new__(driver.Win32WindowDriver)
     window.hwnd = 1
