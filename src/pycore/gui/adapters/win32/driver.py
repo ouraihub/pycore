@@ -21,7 +21,15 @@ from ...core.errors import (
     WindowOwnershipError,
 )
 from ...core.geometry import ClientGeometry
-from .platform import ImageGrab, pywintypes, win32api, win32con, win32gui, win32process
+from .platform import (
+    ImageGrab,
+    pywintypes,
+    uia_filename_edit,
+    win32api,
+    win32con,
+    win32gui,
+    win32process,
+)
 
 _INTERACTION_TIMEOUT = 8.0
 _ERROR_TIMEOUT = 1460  # WinError.h: ERROR_TIMEOUT
@@ -473,7 +481,24 @@ class Win32WindowDriver:
         button = usable.get(button_id)
         edit = None
         if not cancel:
-            edit = _filename_control(list(usable.values()))
+            try:
+                edit = _filename_control(list(usable.values()))
+            except ControlNotFoundError:
+                hwnd = uia_filename_edit(self.hwnd)
+                if hwnd is None:
+                    raise
+                edit = DialogControl(
+                    hwnd,
+                    win32gui.GetClassName(hwnd),
+                    "",
+                    win32gui.GetDlgCtrlID(hwnd),
+                    bool(win32gui.IsWindowVisible(hwnd)),
+                    bool(win32gui.IsWindowEnabled(hwnd)),
+                )
+                if not edit.visible or not edit.enabled:
+                    raise ControlNotFoundError(
+                        "UI Automation filename edit is unavailable"
+                    ) from None
         if button is None:
             raise ControlNotFoundError(f"Dialog action button not found: {controls!r}")
         if not cancel and not self._send_control_message(

@@ -2,7 +2,7 @@
 
 ## 安装与迁移
 
-在 **Windows CPython 3.13** 的应用测试项目中安装，不需要更改应用的 Zig/C 构建。需要已解锁、可交互的 Windows 桌面；使用同一个桌面的场景串行执行，不并发争抢焦点。`pycore` 默认安装不加载或安装 GUI 平台依赖。项目自己声明 pytest，只有通过 pytest 运行时才需要它。
+在 **Windows CPython 3.13–3.15** 的应用测试项目中安装，不需要更改应用的 Zig/C 构建。需要已解锁、可交互的 Windows 桌面；使用同一个桌面的场景串行执行，不并发争抢焦点。`pycore` 默认安装不加载或安装 GUI 平台依赖。项目自己声明 pytest，只有通过 pytest 运行时才需要它。
 
 ```powershell
 uv add --dev "pycore[gui] @ git+https://github.com/ouraihub/pycore.git" pytest
@@ -44,11 +44,11 @@ def test_document_workflow(gui_session_factory, executable, tmp_path):
 
 框架负责启动子进程、选择唯一 PID 所属窗口、准备焦点和 DPI 感知坐标、可选调整客户区、基线截图、诊断以及进程清理。初始化和业务断言失败均清理自有进程；清理失败不替换原始异常。禁止附加到用户已启动的实例或按进程名清理。`type_ascii()` 绕过当前 IME，`type_text()` 通过剪贴板粘贴，均不能替代真实输入法验收。
 
-原生 Windows 文件对话框按系统控件 ID 操作（文件名框 `edt1`、确认 `IDOK`、取消 `IDCANCEL`），不依赖系统语言或子控件枚举顺序；不可见或禁用控件不会被选为操作目标。自定义对话框若不遵循标准 ID，框架会明确报控件未找到，不猜测标签或顺序。`window.controls()` 返回控件 ID、类型、文本、可见和启用状态；`window.find_control_by_id(id)` 可按稳定 ID 查询，供场景检查/编排。文件或目录路径由测试通过临时目录和业务场景提供，不由框架固定到机器路径。
+原生 Windows 文件对话框先按系统控件 ID（`IDOK`、`IDCANCEL`、`edt1`）定位；现代 Shell 对话框若 Win32 子控件树未暴露文件名输入框，则通过 UI Automation 的 `FileNameControlHost` AutomationId 查找内部 Edit，并把得到的 HWND 交回 PID 校验和有界 Win32 消息路径。最后才接受唯一可见且启用的 Edit/ComboBox；多个候选会报告歧义，不猜顺序或显示语言。`window.controls()` 返回控件 ID、类型、文本、可见和启用状态；`window.find_control_by_id(id)` 可按稳定 ID 查询，供场景检查/编排。文件或目录路径由测试通过临时目录和业务场景提供，不由框架固定到机器路径。
 
 原生文件对话框的填写、确认/取消和关闭等待共用 8 秒预算，超时抛出 `InteractionTimeoutError`（`GUI_INTERACTION_TIMEOUT`）。超时后不自动重发可能已被目标接收的消息；会话仍负责回收自有进程。
 
-在 pycore 仓库验收框架：`uv sync --locked --extra dev --extra gui --python 3.13`，再执行 `uv run --locked --extra dev --extra gui pytest -k test_gui tests`。GUI 合同测试只在平台或 Python 版本不支持时跳过；Windows Python 3.13 中依赖缺失或导入损坏均为收集错误。
+在 pycore 仓库验收框架：`uv sync --locked --extra dev --extra gui --python 3.13`，再执行 `uv run --locked --extra dev --extra gui pytest -k test_gui tests`。GUI 合同测试只在平台或 Python 版本不支持时跳过；Windows Python 3.13–3.15 中依赖缺失或导入损坏均为收集错误。
 
 ## CLI 与证据
 

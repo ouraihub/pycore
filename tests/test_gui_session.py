@@ -12,11 +12,11 @@ from unittest.mock import Mock
 
 import pytest
 
-if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
-    pytest.skip("GUI tests require Windows Python 3.13", allow_module_level=True)
+if sys.platform != "win32" or not (3, 13) <= sys.version_info[:2] < (3, 16):
+    pytest.skip("GUI tests require Windows Python 3.13 through 3.15", allow_module_level=True)
 
 from pycore.gui import InteractionTimeoutError, SubprocessLauncher, WindowSpec  # noqa: E402
-from pycore.gui.adapters.win32 import driver  # noqa: E402
+from pycore.gui.adapters.win32 import driver, platform  # noqa: E402
 from pycore.gui.core.errors import AmbiguousWindowError, ProcessStartError  # noqa: E402
 from pycore.gui.runtime.session import GuiSession, unique_window  # noqa: E402
 
@@ -256,6 +256,40 @@ def test_find_control_by_id_ignores_control_order(monkeypatch: pytest.MonkeyPatc
         driver.DialogControl(10, "Button", "", driver.win32con.IDOK, True, True),
     ])
     assert window.find_control_by_id(0x047C).hwnd == 9
+
+
+def test_uia_filename_edit_uses_semantic_automation_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Edit:
+        handle = 55
+
+        @staticmethod
+        def is_visible() -> bool:
+            return True
+
+        @staticmethod
+        def is_enabled() -> bool:
+            return True
+
+    class Combo:
+        @staticmethod
+        def exists(timeout: float) -> bool:
+            assert timeout == 1
+            return True
+
+        @staticmethod
+        def wrapper_object() -> Mock:
+            return Mock(descendants=lambda **_: [Edit()])
+
+    class Dialog:
+        @staticmethod
+        def child_window(**criteria: str) -> Combo:
+            assert criteria == {"auto_id": "FileNameControlHost", "control_type": "ComboBox"}
+            return Combo()
+
+    import pywinauto
+
+    monkeypatch.setattr(pywinauto, "Desktop", Mock(return_value=Mock(window=lambda **_: Dialog())))
+    assert platform.uia_filename_edit(9) == 55
 
 
 def test_filename_edit_fallback_requires_one_visible_enabled_edit(
