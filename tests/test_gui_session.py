@@ -15,7 +15,13 @@ import pytest
 if sys.platform != "win32" or not (3, 13) <= sys.version_info[:2] < (3, 16):
     pytest.skip("GUI tests require Windows Python 3.13 through 3.15", allow_module_level=True)
 
-from pycore.gui import InteractionTimeoutError, SubprocessLauncher, WindowSpec  # noqa: E402
+from pycore.gui import (  # noqa: E402
+    InteractionTimeoutError,
+    SubprocessLauncher,
+    UIAControl,
+    UIASelector,
+    WindowSpec,
+)
 from pycore.gui.adapters.win32 import driver, platform  # noqa: E402
 from pycore.gui.core.errors import AmbiguousWindowError, ProcessStartError  # noqa: E402
 from pycore.gui.runtime.session import GuiSession, unique_window  # noqa: E402
@@ -290,6 +296,29 @@ def test_uia_filename_edit_uses_semantic_automation_id(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(pywinauto, "Desktop", Mock(return_value=Mock(window=lambda **_: Dialog())))
     assert platform.uia_filename_edit(9) == 55
+
+
+def test_uia_snapshot_is_bounded_and_semantically_selectable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    window = object.__new__(driver.Win32WindowDriver)
+    window.pid = 42
+    monkeypatch.setattr(window, "_verify_owner", lambda: None)
+    nodes = [
+        UIAControl(0, None, "MenuBar", "MenuBar", "Main", True, True, (0, 0, 800, 30)),
+        UIAControl(1, 0, "file", "MenuItem", "File", True, True, (10, 0, 60, 30)),
+        UIAControl(2, 1, "open", "MenuItem", "Open", True, True, (10, 30, 100, 60)),
+        UIAControl(3, 1, "open", "MenuItem", "Open duplicate", True, True, (10, 60, 100, 90)),
+    ]
+    monkeypatch.setattr(window, "uia_controls", lambda **_: nodes)
+    match = window.find_uia_control(UIASelector(automation_id="open", name="Open"))
+    assert match.rectangle == (10, 30, 100, 60)
+    assert match.parent_index == 1
+    bounded = [item for item in nodes if item.index < 3]
+    assert len(bounded) == 3
+    assert bounded[2].parent_index == 1
+    with pytest.raises(driver.ControlNotFoundError, match="Ambiguous"):
+        window.find_uia_control(UIASelector(automation_id="open"))
 
 
 def test_filename_edit_fallback_requires_one_visible_enabled_edit(

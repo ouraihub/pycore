@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from pycore.foundation.process import ProcessLauncher, SubprocessLauncher
 
-from .core.contracts import FrontendAdapter, WindowDriver, WindowSnapshot, WindowSpec
+from .core.contracts import (
+    FrontendAdapter,
+    UIAControl,
+    UIASelector,
+    WindowDriver,
+    WindowSnapshot,
+    WindowSpec,
+)
 from .core.errors import (
     ExitCode,
     GuiTestError,
@@ -27,6 +34,8 @@ __all__ = [
     "ProcessLauncher",
     "ScenarioAssertionError",
     "SubprocessLauncher",
+    "UIAControl",
+    "UIASelector",
     "WindowDriver",
     "WindowNotFoundError",
     "WindowSnapshot",

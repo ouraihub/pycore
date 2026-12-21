@@ -12,7 +12,7 @@ from dataclasses import asdict
 from math import ceil
 from pathlib import Path
 
-from ...core.contracts import DialogControl, WindowSnapshot, WindowSpec
+from ...core.contracts import DialogControl, UIAControl, UIASelector, WindowSnapshot, WindowSpec
 from ...core.errors import (
     ControlNotFoundError,
     FocusError,
@@ -308,6 +308,74 @@ class Win32WindowDriver:
         if not candidates:
             raise ControlNotFoundError(f"Control not found id={control_id}")
         return candidates[0]
+
+    def uia_controls(self, *, max_depth: int = 8, max_nodes: int = 4096) -> list[UIAControl]:
+        self._verify_owner()
+        if max_depth < 0 or max_nodes < 1:
+            raise ValueError("UIA limits must be non-negative depth and positive node count")
+        from pywinauto import Desktop
+
+        root = Desktop(backend="uia").window(handle=self.hwnd)
+        found: list[UIAControl] = []
+        stack: list[tuple[object, int | None, int]] = [(root, None, 0)]
+        while stack and len(found) < max_nodes:
+            parent, parent_index, depth = stack.pop()
+            for child in reversed(parent.children()):
+                if len(found) >= max_nodes:
+                    break
+                info = child.element_info
+                if info.process_id != self.pid:
+                    continue
+                index = len(found)
+                rect = info.rectangle
+                found.append(UIAControl(
+                    index=index,
+                    parent_index=parent_index,
+                    automation_id=info.automation_id or "",
+                    control_type=info.control_type or "",
+                    name=info.name or "",
+                    visible=bool(info.visible),
+                    enabled=bool(info.enabled),
+                    rectangle=(rect.left, rect.top, rect.right, rect.bottom),
+                ))
+                if depth < max_depth:
+                    stack.append((child, index, depth + 1))
+        return found
+
+    def find_uia_control(self, selector: UIASelector) -> UIAControl:
+        if (
+            selector.automation_id is None
+            and selector.control_type is None
+            and selector.name is None
+        ):
+            raise ValueError("A UIA selector must specify at least one property")
+        candidates = [
+            item for item in self.uia_controls()
+            if (selector.automation_id is None or item.automation_id == selector.automation_id)
+            and (selector.control_type is None or item.control_type == selector.control_type)
+            and (selector.name is None or item.name == selector.name)
+            and item.visible and item.enabled
+        ]
+        if not candidates:
+            raise ControlNotFoundError("UI Automation control not found")
+        if len(candidates) != 1:
+            raise ControlNotFoundError(
+                f"Ambiguous UI Automation control: {len(candidates)} matches"
+            )
+        return candidates[0]
+
+    @_physical_pixels()
+    def click_uia(self, selector: UIASelector) -> None:
+        self._verify_owner()
+        control = self.find_uia_control(selector)
+        left, top, right, bottom = control.rectangle
+        _, _, width, height = win32gui.GetClientRect(self.hwnd)
+        origin_x, origin_y = win32gui.ClientToScreen(self.hwnd, (0, 0))
+        x = round((left + right) / 2 - origin_x)
+        y = round((top + bottom) / 2 - origin_y)
+        if not (0 <= x < width and 0 <= y < height):
+            raise InteractionError("UI Automation control is outside the owned window client area")
+        self.click_client(x, y)
 
     def _find_control(self, text: str, class_name: str | None) -> DialogControl:
         candidates = [

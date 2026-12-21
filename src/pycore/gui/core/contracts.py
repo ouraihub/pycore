@@ -37,6 +37,25 @@ class DialogControl:
     enabled: bool
 
 
+@dataclass(frozen=True)
+class UIAControl:
+    index: int
+    parent_index: int | None
+    automation_id: str
+    control_type: str
+    name: str
+    visible: bool
+    enabled: bool
+    rectangle: tuple[int, int, int, int]
+
+
+@dataclass(frozen=True)
+class UIASelector:
+    automation_id: str | None = None
+    control_type: str | None = None
+    name: str | None = None
+
+
 @runtime_checkable
 class WindowDriver(Protocol):
     """Operations a scenario may perform on one verified owned window."""
@@ -62,6 +81,9 @@ class WindowDriver(Protocol):
     def screenshot(self, path: Path) -> WindowSnapshot: ...
     def controls(self) -> list[DialogControl]: ...
     def find_control_by_id(self, control_id: int) -> DialogControl: ...
+    def uia_controls(self, *, max_depth: int = 8, max_nodes: int = 4096) -> list[UIAControl]: ...
+    def find_uia_control(self, selector: UIASelector) -> UIAControl: ...
+    def click_uia(self, selector: UIASelector) -> None: ...
     def click_control(self, text: str, *, class_name: str | None = None) -> None: ...
     def focus_control(self, text: str, *, class_name: str | None = None) -> None: ...
     def set_filename(self, filename: str, *, cancel: bool = False) -> None:
