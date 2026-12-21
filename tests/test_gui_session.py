@@ -251,6 +251,11 @@ def test_find_control_by_id_ignores_control_order(monkeypatch: pytest.MonkeyPatc
         5, "Edit", "", 0x480, True, True
     )
     assert window.find_control_by_id(driver.win32con.IDOK).hwnd == 6
+    monkeypatch.setattr(window, "controls", lambda: [
+        driver.DialogControl(9, "Edit", "", 0x047C, True, True),
+        driver.DialogControl(10, "Button", "", driver.win32con.IDOK, True, True),
+    ])
+    assert window.find_control_by_id(0x047C).hwnd == 9
 
 
 def test_dialog_close_uses_remaining_message_budget(monkeypatch: pytest.MonkeyPatch) -> None:

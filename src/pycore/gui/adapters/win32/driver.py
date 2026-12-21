@@ -25,7 +25,7 @@ from .platform import ImageGrab, pywintypes, win32api, win32con, win32gui, win32
 
 _INTERACTION_TIMEOUT = 8.0
 _ERROR_TIMEOUT = 1460  # WinError.h: ERROR_TIMEOUT
-_FILENAME_CONTROL_ID = 0x0480  # edt1 in the standard common-dialog template.
+_FILENAME_CONTROL_IDS = (0x047C, 0x0480)  # Shell common-item dialog and legacy edt1.
 
 
 @contextmanager
@@ -455,9 +455,16 @@ class Win32WindowDriver:
         }
         button_id = win32con.IDCANCEL if cancel else win32con.IDOK
         button = usable.get(button_id)
-        edit = None if cancel else usable.get(_FILENAME_CONTROL_ID)
-        if not cancel and edit is None:
-            raise ControlNotFoundError("Standard filename edit control not found")
+        edit = None
+        if not cancel:
+            edits = [
+                usable[control_id]
+                for control_id in _FILENAME_CONTROL_IDS
+                if control_id in usable
+            ]
+            if len(edits) != 1:
+                raise ControlNotFoundError("Unique standard filename edit control not found")
+            edit = edits[0]
         if button is None:
             raise ControlNotFoundError(f"Dialog action button not found: {controls!r}")
         if not cancel and not self._send_control_message(
