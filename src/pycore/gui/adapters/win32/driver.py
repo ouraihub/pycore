@@ -417,6 +417,25 @@ class Win32WindowDriver:
             raise InteractionError("Native control message failed", step=step) from exc
         return result
 
+    def scroll_into_view(self, selector: UIASelector) -> None:
+        self._verify_owner()
+        from pywinauto import Desktop
+        root = Desktop(backend="uia").window(handle=self.hwnd)
+        matches = [
+            item for item in root.descendants()
+            if (
+                selector.automation_id is None
+                or item.element_info.automation_id == selector.automation_id
+            )
+            and (
+                selector.control_type is None
+                or item.element_info.control_type == selector.control_type
+            )
+            and (selector.name is None or item.element_info.name == selector.name)
+        ]
+        if len(matches) != 1:
+            raise ControlNotFoundError(f"Expected one UI Automation control for {selector!r}")
+        matches[0].iface_scroll_item.ScrollIntoView()
     def click_control(self, text: str, *, class_name: str | None = None) -> None:
         control = self._find_control(text, class_name)
         self.focus()
@@ -549,12 +568,8 @@ class Win32WindowDriver:
         button = usable.get(button_id)
         edit = None
         if not cancel:
-            try:
-                edit = _filename_control(list(usable.values()))
-            except ControlNotFoundError:
-                hwnd = uia_filename_edit(self.hwnd)
-                if hwnd is None:
-                    raise
+            hwnd = uia_filename_edit(self.hwnd)
+            if hwnd is not None:
                 edit = DialogControl(
                     hwnd,
                     win32gui.GetClassName(hwnd),
@@ -564,9 +579,9 @@ class Win32WindowDriver:
                     bool(win32gui.IsWindowEnabled(hwnd)),
                 )
                 if not edit.visible or not edit.enabled:
-                    raise ControlNotFoundError(
-                        "UI Automation filename edit is unavailable"
-                    ) from None
+                    raise ControlNotFoundError("UI Automation filename edit is unavailable")
+            else:
+                edit = _filename_control(list(usable.values()))
         if button is None:
             raise ControlNotFoundError(f"Dialog action button not found: {controls!r}")
         if not cancel and not self._send_control_message(

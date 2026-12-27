@@ -279,7 +279,7 @@ def test_uia_filename_edit_uses_semantic_automation_id(monkeypatch: pytest.Monke
     class Combo:
         @staticmethod
         def exists(timeout: float) -> bool:
-            assert timeout == 1
+            assert timeout == 0.2
             return True
 
         @staticmethod
@@ -321,6 +321,33 @@ def test_uia_snapshot_is_bounded_and_semantically_selectable(
         window.find_uia_control(UIASelector(automation_id="open"))
 
 
+
+def test_scroll_into_view_selects_unique_uia_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    window = object.__new__(driver.Win32WindowDriver)
+    window.hwnd = 8
+    invoked: list[str] = []
+
+    class Element:
+        element_info = type("Info", (), {
+            "automation_id": "choice", "control_type": "ComboBox", "name": "Option"
+        })()
+        iface_scroll_item = type("Scroll", (), {
+            "ScrollIntoView": lambda _: invoked.append("scroll")
+        })()
+
+    class Root:
+        @staticmethod
+        def descendants() -> list[Element]:
+            return [Element()]
+
+    desktop = type("Desktop", (), {"window": lambda *_args, **_kwargs: Root()})()
+    monkeypatch.setattr(driver, "Desktop", desktop, raising=False)
+    monkeypatch.setattr(window, "_verify_owner", lambda: None)
+    monkeypatch.setattr("pywinauto.Desktop", lambda **_: desktop)
+    window.scroll_into_view(UIASelector(control_type="ComboBox", name="Option"))
+    assert invoked == ["scroll"]
+
+
 def test_filename_edit_fallback_requires_one_visible_enabled_edit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -340,8 +367,15 @@ def test_filename_edit_fallback_requires_one_visible_enabled_edit(
     monkeypatch.setattr(driver.win32gui, "IsChild", lambda *_: True)
     monkeypatch.setattr(driver.win32gui, "SendMessageTimeout", lambda *_: (1, 1))
     monkeypatch.setattr(driver.win32gui, "IsWindow", lambda _: False)
-    assert driver._filename_control(controls).hwnd == 5
+    controls.append(driver.DialogControl(8, "Edit", "", 1003, True, True))
+    with pytest.raises(driver.ControlNotFoundError, match="candidate IDs"):
+        driver._filename_control(controls)
+    controls.pop()
 
+    controls[2] = driver.DialogControl(7, "ComboBox", "", 1002, False, True)
+    assert driver._filename_control(controls).hwnd == 5
+    controls[0] = driver.DialogControl(5, "Edit", "", 1001, True, True)
+    assert driver._filename_control(controls).hwnd == 5
     controls.append(driver.DialogControl(8, "Edit", "", 1003, True, True))
     with pytest.raises(driver.ControlNotFoundError, match="candidate IDs"):
         driver._filename_control(controls)

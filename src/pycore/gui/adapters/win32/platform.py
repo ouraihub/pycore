@@ -25,7 +25,11 @@ def uia_filename_edit(dialog_hwnd: int) -> int | None:
     dialog = Desktop(backend="uia").window(handle=dialog_hwnd)
     candidates = []
     combo = dialog.child_window(auto_id="FileNameControlHost", control_type="ComboBox")
-    if combo.exists(timeout=1):
+    try:
+        exists = combo.exists(timeout=0.2)
+    except Exception:
+        return None
+    if exists:
         candidates.extend(
             edit.handle
             for edit in combo.wrapper_object().descendants(control_type="Edit")
