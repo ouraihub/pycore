@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
-if sys.platform != "win32" or sys.version_info[:2] != (3, 13):
-    pytest.skip("GUI tests require Windows Python 3.13", allow_module_level=True)
+if sys.platform != "win32" or not (3, 13) <= sys.version_info[:2] < (3, 16):
+    pytest.skip("GUI tests require Windows Python 3.13 through 3.15", allow_module_level=True)
 
 from pycore.gui import GenericFrontend, GuiSession, WindowSnapshot, WindowSpec  # noqa: E402
 from pycore.gui.core.errors import CleanupError, WindowNotFoundError  # noqa: E402
@@ -32,9 +32,10 @@ def test_fixture_preserves_failure_and_closes_evidence(
     )
 
     def screenshot(path: Path) -> WindowSnapshot:
+        assert not process.wait.called, "evidence must be captured before cleanup"
         if phase == "baseline":
             raise OSError("capture failed")
-        path.write_bytes(b"baseline")
+        path.write_bytes(path.stem.encode("ascii"))
         return snapshot
 
     window.screenshot.side_effect = screenshot
@@ -67,6 +68,12 @@ def test_fixture_preserves_failure_and_closes_evidence(
     # Windows cannot rename this file while the FileHandler still has it open.
     closed_log = log.rename(evidence / "closed.jsonl")
     records = [json.loads(line) for line in closed_log.read_text("utf-8").splitlines()]
+    if phase == "assertion":
+        assert (evidence / "failure.png").read_bytes() == b"failure"
+    else:
+        assert not (evidence / "failure.png").exists()
+    if phase == "baseline":
+        assert any(record["event"] == "failure_screenshot_unavailable" for record in records)
     trace_ids = {record["trace_id"] for record in records}
     assert len(trace_ids) == 1
     assert len(trace_ids.pop()) == 32

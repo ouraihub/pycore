@@ -258,5 +258,16 @@ class GuiSession:
         self, exc_type: type[BaseException] | None, exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        if self.process is not None:
+        if self.process is None:
+            return
+        try:
+            if isinstance(exc, Exception) and self.window is not None:
+                try:
+                    self.window.screenshot(self.evidence_dir / "failure.png")
+                except Exception as capture_error:
+                    self.logger.warning(
+                        "failure_screenshot_unavailable",
+                        extra={"pid": self.pid, "code": type(capture_error).__name__},
+                    )
+        finally:
             self._cleanup(exc)
