@@ -377,6 +377,31 @@ class Win32WindowDriver:
             raise InteractionError("UI Automation control is outside the owned window client area")
         self.click_client(x, y)
 
+    def wait_for_uia_control(
+        self,
+        selector: UIASelector,
+        *,
+        timeout: float = 3.0,
+        poll_interval: float = 0.05,
+    ) -> UIAControl:
+        self._verify_owner()
+        if timeout <= 0 or poll_interval <= 0:
+            raise ValueError("UIA wait timeout and poll interval must be positive")
+        deadline = time.monotonic() + timeout
+        last_error: ControlNotFoundError | None = None
+        while True:
+            try:
+                return self.find_uia_control(selector)
+            except ControlNotFoundError as exc:
+                last_error = exc
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise InteractionTimeoutError(
+                    "UI Automation control did not become available",
+                    step="wait_for_uia_control",
+                ) from last_error
+            time.sleep(min(poll_interval, remaining))
+
     def _find_control(self, text: str, class_name: str | None) -> DialogControl:
         candidates = [
             item for item in self.controls()

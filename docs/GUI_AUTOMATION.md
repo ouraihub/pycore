@@ -44,7 +44,7 @@ def test_document_workflow(gui_session_factory, executable, tmp_path):
 
 框架负责启动子进程、选择唯一 PID 所属窗口、准备焦点和 DPI 感知坐标、可选调整客户区、基线截图、诊断以及进程清理。初始化和业务断言失败均清理自有进程；清理失败不替换原始异常。禁止附加到用户已启动的实例或按进程名清理。`type_ascii()` 绕过当前 IME，`type_text()` 通过剪贴板粘贴，均不能替代真实输入法验收。
 
-原生 Windows 文件对话框先按系统控件 ID（`IDOK`、`IDCANCEL`、`edt1`）定位；现代 Shell 对话框若 Win32 子控件树未暴露文件名输入框，则通过 UI Automation 的 `FileNameControlHost` AutomationId 查找内部 Edit，并把得到的 HWND 交回 PID 校验和有界 Win32 消息路径。最后才接受唯一可见且启用的 Edit/ComboBox；多个候选会报告歧义，不猜顺序或显示语言。`window.controls()` 返回 Win32 控件；`window.uia_controls(max_depth, max_nodes)` 返回有界 UIA 树快照（parent index、AutomationId、ControlType、Name、状态、屏幕矩形）；`window.find_uia_control(UIASelector(...))` 要求唯一语义匹配；`window.click_uia(selector)` 按匹配控件区域中心点击，并沿用 DPI/窗口归属保护。应用菜单遍历顺序和验收动作由消费项目的场景编排，不放入 pycore。
+原生 Windows 文件对话框先按系统控件 ID（`IDOK`、`IDCANCEL`、`edt1`）定位；现代 Shell 对话框若 Win32 子控件树未暴露文件名输入框，则通过 UI Automation 的 `FileNameControlHost` AutomationId 查找内部 Edit，并把得到的 HWND 交回 PID 校验和有界 Win32 消息路径。最后才接受唯一可见且启用的 Edit/ComboBox；多个候选会报告歧义，不猜顺序或显示语言。`window.controls()` 返回 Win32 控件；`window.uia_controls(max_depth, max_nodes)` 返回有界 UIA 树快照（parent index、AutomationId、ControlType、Name、状态、屏幕矩形）；`window.find_uia_control(UIASelector(...))` 要求唯一语义匹配；`window.wait_for_uia_control(selector, timeout=..., poll_interval=...)` 提供有界语义等待，不重复输入或点击；`window.click_uia(selector)` 按匹配控件区域中心点击，并沿用 DPI/窗口归属保护。应用菜单遍历顺序和验收动作由消费项目的场景编排，不放入 pycore。
 
 原生文件对话框的填写、确认/取消和关闭等待共用 8 秒预算，超时抛出 `InteractionTimeoutError`（`GUI_INTERACTION_TIMEOUT`）。超时后不自动重发可能已被目标接收的消息；会话仍负责回收自有进程。
 

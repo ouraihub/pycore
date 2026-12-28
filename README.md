@@ -12,6 +12,14 @@ uv add "pycore @ git+https://github.com/ouraihub/pycore.git"
 
 在 Windows CPython 3.13–3.15 的测试项目安装 `pycore[gui]`；项目另行声明 pytest，只在测试环境启用 GUI。产品不复制框架代码，也无需修改应用的 Zig/C 构建。参见 [GUI 接入指南](docs/GUI_AUTOMATION.md)。
 
+语义等待使用：
+
+```python
+window.wait_for_uia_control(UIASelector(control_type="Button", name="保存"))
+```
+
+`wait_for_uia_control` 是有界等待，不会重复点击或输入；超时会抛出 `InteractionTimeoutError`。
+
 ## 创建新项目
 
 ```bash
