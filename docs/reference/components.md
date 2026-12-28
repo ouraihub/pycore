@@ -1,4 +1,6 @@
-# pycore 组件参考 & GitHub Actions 集成指南
+# pycore 公开组件
+
+按公开导入路径查找组件；运行步骤见文末链接。
 
 ## 组件一览
 
@@ -14,7 +16,8 @@
 | Concurrent | `from pycore import run_parallel, run_batch, TaskResult` | 多线程 + 异步 |
 | Errors | `from pycore import AppError, ExternalServiceError, ...` | 统一异常层级 |
 | Constants | `from pycore import constants` | 通用常量 |
-| CLI | `from pycore import create_app` | Typer + 自动扫描 tasks/ |
+| CLI | `from pycore import create_app` | Typer + 自动扫描 `tasks/` |
+| Windows GUI | `from pycore.gui import GenericFrontend, UIASelector, WindowSpec` | 可选实窗测试；安装与会话入口见 [GUI 接入指南](../how-to/gui-testing.md) |
 
 ## 各组件用法
 
@@ -157,117 +160,8 @@ app()
 
 ---
 
-## GitHub Actions 集成
+## 继续阅读
 
-### 安装 pycore
-
-```yaml
-# .github/workflows/task.yml
-jobs:
-  run-task:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: astral-sh/setup-uv@v4
-
-      - name: Install dependencies
-        run: uv sync
-        working-directory: python
-
-      - name: Run task
-        env:
-          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
-          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
-          RESULT_FILE: /tmp/result.txt
-        run: uv run python -m myproject ${{ inputs.action }} "${{ inputs.target }}"
-        working-directory: python/src
-```
-
-### pyproject.toml 配置
-
-```toml
-[project]
-name = "myproject"
-dependencies = [
-    "pycore @ git+https://github.com/ouraihub/pycore.git",
-    "typer>=0.12",
-]
-
-[tool.hatch.metadata]
-allow-direct-references = true
-```
-
-### 带 Playwright 的任务（微信抓取）
-
-```yaml
-      - name: Install Playwright
-        run: |
-          uv pip install playwright
-          uv run python -m playwright install chromium --with-deps
-        working-directory: python
-```
-
-### 读取结果并回调
-
-```yaml
-      - name: Callback with result
-        if: always()
-        run: |
-          RESULT=$(cat /tmp/result.txt 2>/dev/null || echo "no output")
-          curl -s -X POST "${{ secrets.CALLBACK_URL }}" \
-            -H "Content-Type: application/json" \
-            -d "{\"result\": $(echo "$RESULT" | jq -Rs .), \"action\": \"${{ inputs.action }}\"}"
-```
-
-### 完整 workflow 示例
-
-```yaml
-name: Run Task
-on:
-  workflow_dispatch:
-    inputs:
-      action:
-        required: true
-        type: string
-      target:
-        required: true
-        type: string
-      style:
-        required: false
-        type: string
-        default: ""
-
-jobs:
-  task:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-
-      - run: uv sync
-        working-directory: python
-
-      - name: Install Playwright (if needed)
-        if: contains(inputs.target, 'mp.weixin.qq.com')
-        run: |
-          uv pip install playwright beautifulsoup4 lxml markdownify
-          uv run python -m playwright install chromium --with-deps
-        working-directory: python
-
-      - name: Execute
-        env:
-          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
-          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
-          RESULT_FILE: /tmp/result.txt
-          NOTIFY_CHANNEL: telegram
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          EXTRA_ARGS=""
-          if [ -n "${{ inputs.style }}" ]; then
-            EXTRA_ARGS="--style ${{ inputs.style }}"
-          fi
-          uv run python src/run_task.py ${{ inputs.action }} "${{ inputs.target }}" $EXTRA_ARGS
-        working-directory: python
-```
+- [新项目教程](../tutorials/first-project.md)：创建项目和添加命令。
+- [GUI 接入指南](../how-to/gui-testing.md)：Windows 实窗自动化能力和证据契约。
+- [架构设计](../explanation/architecture.md)：依赖方向和扩展边界。

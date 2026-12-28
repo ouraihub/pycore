@@ -37,7 +37,7 @@ uv run --locked --extra dev ruff check src tests
 ### 风格
 
 - ruff 规则：`E, F, I, N, UP, ANN, B, SIM`（ANN401 忽略）
-- Python 行宽目标 88、常规上限 100；职责、行数和例外规则见 [工程规范](docs/CONVENTIONS.md#设计原则与规模)。
+- Python 行宽目标 88、常规上限 100；职责、行数和例外规则见 [工程规范](docs/reference/engineering.md#设计原则与规模)。
 - 用 dataclass 而不是 dict 传递结构化数据
 - 用 `|` 语法而不是 `Optional[]`（Python 3.11+）
 
@@ -113,7 +113,7 @@ uv run pytest -k "TestRetry"  # 单个类
 uv run pytest --tb=short      # 简短错误
 ```
 
-基础行为在 `tests/test_core.py`，GUI 合同测试在 `tests/test_gui_*.py`。Windows CPython 3.13 上收集 GUI 测试须同时安装 `dev` 与 `gui` extras；缺失依赖不能算跳过或通过。完整命令见 [GUI 接入指南](docs/GUI_AUTOMATION.md#pytest-接入)。基础测试按模块分 class：
+基础行为在 `tests/test_core.py`，GUI 合同测试在 `tests/test_gui_*.py`。支持的 Windows 解释器上收集 GUI 测试须同时安装 `dev` 与 `gui` extras；缺失依赖不能算跳过或通过。完整命令见 [GUI 接入指南](docs/how-to/gui-testing.md#pytest-接入)。基础测试按模块分 class：
 - `TestResult`
 - `TestConfig`
 - `TestLogger`
@@ -123,15 +123,15 @@ uv run pytest --tb=short      # 简短错误
 
 ## 文件结构
 
-模块落位与依赖方向见 [架构设计](docs/DESIGN.md#模块结构)。
-测试保留在 `tests/`，下游以 [README](README.md#模块一览) 的导入为准。
+模块落位与依赖方向见 [架构设计](docs/explanation/architecture.md#模块结构)。
+测试保留在 `tests/`，下游以[公开组件参考](docs/reference/components.md)和 [GUI 接入指南](docs/how-to/gui-testing.md)的导入为准。
 
 ## 关键设计决策
 
 | 决策 | 原因 |
 |------|------|
 | Typer 做 CLI | 类型注解自动生成参数，不用写 argparse |
-| 装饰器注册 | 下游项目加任务只需 `@app.command()`，不改入口 |
+| 任务发现 | 下游提供 `tasks/` 模块及 `run()` 或 `typer.Typer()`，不改入口 |
 | JSON 日志到 stderr | stdout 留给 Result 输出，GitHub Actions 能解析 JSON |
 | RESULT_FILE 环境变量 | Actions 读文件回调，本地不写文件 |
 | urllib 不用 requests | 零额外依赖 |
@@ -139,5 +139,6 @@ uv run pytest --tb=short      # 简短错误
 
 ## 规范文档
 
-- `docs/CONVENTIONS.md` — 设计、规模、日志与异常规范（必读）
-- `docs/DESIGN.md` — 架构设计 + 下游项目使用方式
+- `docs/reference/engineering.md` — 设计、规模、日志与异常规范（必读）
+- `docs/explanation/architecture.md` — 依赖方向、模块职责与扩展点
+- 其他文档按任务查阅 [README 文档索引](README.md#文档)；规划页不是已实现 API 的依据。

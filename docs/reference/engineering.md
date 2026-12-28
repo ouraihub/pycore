@@ -2,7 +2,7 @@
 
 ## 设计原则与规模
 
-适用于 Python 包、CLI、测试、适配器及开发脚本。依赖方向和公开入口见 [架构设计](DESIGN.md#模块结构)。使用 Python 的函数、对象与 `Protocol`，不照搬 C 的函数表或 ABI 规则。
+适用于 Python 包、CLI、测试、适配器及开发脚本。依赖方向和公开入口见 [架构设计](../explanation/architecture.md#模块结构)。使用 Python 的函数、对象与 `Protocol`，不照搬 C 的函数表或 ABI 规则。
 
 | 原则 | Python 评审标准 |
 | --- | --- |

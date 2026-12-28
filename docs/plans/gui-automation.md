@@ -23,17 +23,17 @@
 
 ## 分阶段计划
 
-### P1：稳定等待与滚动（本次实施）
+### P1：稳定等待与滚动（已完成）
 
-新增 `WindowDriver.wait_for_uia_control(selector, timeout=..., poll_interval=...)`：
+已实现 `WindowDriver.wait_for_uia_control(selector, timeout=..., poll_interval=...)`：
 
 - 重复使用现有唯一 UIA 选择语义。
-- 只在控件暂时不存在、不可见或不可用时重试。
-- 超时抛出 `InteractionTimeoutError`，包含稳定 `step`，不重发点击或输入。
+- 在选择器无唯一可见且启用的匹配时继续等待，歧义不会触发点击。
+- 超时抛出 `InteractionTimeoutError`，包含稳定步骤名，不重发点击或输入。
 - `scroll_into_view` 保持显式动作；调用方可先等待，再滚动，再查找/点击。
-- 默认超时短且有界，调用方可以为慢速原生对话框传入更长预算。
+- 协议、Win32 实现、文档和合同测试已同步。
 
-验收：协议实现、Windows GUI 合同测试、超时不忙等；现有 `find_uia_control` 和 `click_uia` 行为不变。
+验收：pycore ruff 通过，GUI extra 下 `53 passed, 4 skipped`。
 
 ### P2：项目适配层
 
@@ -79,6 +79,4 @@ pycore 不接收应用对象、业务文案表或 Markdown 规则。
 - `uv run --locked --extra dev pytest` 和 `ruff check src tests` 通过。
 - Windows Python 3.13 GUI 合同测试通过；真实应用回归结果按项目单独记录，不把离屏测试当作实窗证明。
 
-## 当前实施边界
-
-本次先落地 P1 的 `wait_for_uia_control` 和对应合同测试。P2 需要分别理解 Ink/Desk 的业务状态和控件生命周期，另一个实施阶段再做，避免把产品语义错误地下沉到 pycore。
+当前可用接口和示例见 [GUI 接入指南](../how-to/gui-testing.md)；上面的规划项不是已发布的接口承诺。
