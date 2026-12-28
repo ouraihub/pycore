@@ -76,4 +76,9 @@ uv run gui-test --exe path/to/app.exe --app-name example --window-title "Verifie
 
 可用 `--window-class` 收窄匹配，或用 `--window-title-contains` 替代精确标题；`--arg` 可重复传入产品参数。退出码：`0` 通过、`1` 业务断言失败、`2` 配置错误、`3` 自动化失败、`4` 清理失败。
 
-pytest 工厂写 `run.jsonl`、截图及几何 sidecar；CLI 额外写 `report.json`。窗口已绑定的会话发生异常时，会在清理进程前尝试写入 `failure.png` 和 `failure.png.json`；窗口不可用时只记录 `failure_screenshot_unavailable`，不覆盖原始错误，也不跳过清理。JSONL 保留窗口 PID/HWND、操作步骤与结果，并以会话 Trace ID 关联。交互日志不记录输入值、原始异常和完整文件路径；截图及 sidecar 仍可能包含窗口标题和画面，必须使用临时测试数据并把证据目录视为非公开产物。CLI 报告使用稳定错误分类，不输出原始异常正文。
+pytest 工厂写 `run.jsonl`、截图及几何 sidecar；CLI 额外写 `report.json`。窗口已绑定的会话发生异常时，会在清理前尝试保存两份独立证据：
+
+- `failure.png` 和 `failure.png.json`：截图及窗口几何；失败时记录 `failure_screenshot_unavailable`。
+- `failure-uia.json`：最多 256 个控件，只记录节点关系、控件类型、可见和启用状态及屏幕坐标，不记录控件名称、自动化 ID 或输入值；失败时记录 `failure_uia_unavailable`。
+
+证据采集失败不替换原始错误，也不跳过清理。用 Trace ID 关联 JSONL 中的窗口 PID/HWND、操作步骤与结果。截图及几何 sidecar 仍可能包含窗口标题和画面，必须使用临时测试数据并将证据目录视为非公开产物。CLI 报告使用稳定错误分类，不输出原始异常正文。

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 import time
@@ -254,6 +255,29 @@ class GuiSession:
                        "code": CleanupError.code},
             )
 
+    def _capture_failure_uia(self, window: WindowDriver) -> None:
+        try:
+            nodes = window.uia_controls(max_depth=6, max_nodes=256)
+            tree = [
+                {
+                    "index": node.index,
+                    "parent_index": node.parent_index,
+                    "control_type": node.control_type,
+                    "visible": node.visible,
+                    "enabled": node.enabled,
+                    "rectangle": node.rectangle,
+                }
+                for node in nodes
+            ]
+            (self.evidence_dir / "failure-uia.json").write_text(
+                json.dumps(tree, indent=2) + "\n", encoding="utf-8",
+            )
+        except Exception as capture_error:
+            self.logger.warning(
+                "failure_uia_unavailable",
+                extra={"pid": self.pid, "code": type(capture_error).__name__},
+            )
+
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None,
         traceback: TracebackType | None,
@@ -269,5 +293,6 @@ class GuiSession:
                         "failure_screenshot_unavailable",
                         extra={"pid": self.pid, "code": type(capture_error).__name__},
                     )
+                self._capture_failure_uia(self.window)
         finally:
             self._cleanup(exc)

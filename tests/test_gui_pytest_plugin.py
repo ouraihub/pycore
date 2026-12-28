@@ -10,7 +10,13 @@ import pytest
 if sys.platform != "win32" or not (3, 13) <= sys.version_info[:2] < (3, 16):
     pytest.skip("GUI tests require Windows Python 3.13 through 3.15", allow_module_level=True)
 
-from pycore.gui import GenericFrontend, GuiSession, WindowSnapshot, WindowSpec  # noqa: E402
+from pycore.gui import (  # noqa: E402
+    GenericFrontend,
+    GuiSession,
+    UIAControl,
+    WindowSnapshot,
+    WindowSpec,
+)
 from pycore.gui.core.errors import CleanupError, WindowNotFoundError  # noqa: E402
 from pycore.gui.testing.pytest_plugin import GuiSessionFactory  # noqa: E402
 
@@ -39,6 +45,16 @@ def test_fixture_preserves_failure_and_closes_evidence(
         return snapshot
 
     window.screenshot.side_effect = screenshot
+
+    def uia_controls(*, max_depth: int, max_nodes: int) -> list[UIAControl]:
+        assert not process.wait.called, "UIA evidence must be captured before cleanup"
+        assert (max_depth, max_nodes) == (6, 256)
+        if cleanup_error:
+            raise OSError("private provider text")
+        return [UIAControl(0, None, "private-id", "Edit", "private-name", True, False,
+                           (1, 2, 3, 4))]
+
+    window.uia_controls.side_effect = uia_controls
 
     def find_window(_session: GuiSession) -> Mock:
         if phase == "window":
@@ -74,6 +90,20 @@ def test_fixture_preserves_failure_and_closes_evidence(
         assert not (evidence / "failure.png").exists()
     if phase == "baseline":
         assert any(record["event"] == "failure_screenshot_unavailable" for record in records)
+    tree = evidence / "failure-uia.json"
+    if phase == "window":
+        assert not tree.exists()
+        window.uia_controls.assert_not_called()
+    elif cleanup_error:
+        assert not tree.exists()
+        event = next(record for record in records if record["event"] == "failure_uia_unavailable")
+        assert event["code"] == "OSError"
+        assert "private provider text" not in json.dumps(event)
+    else:
+        assert json.loads(tree.read_text("utf-8")) == [{
+            "index": 0, "parent_index": None, "control_type": "Edit",
+            "visible": True, "enabled": False, "rectangle": [1, 2, 3, 4],
+        }]
     trace_ids = {record["trace_id"] for record in records}
     assert len(trace_ids) == 1
     assert len(trace_ids.pop()) == 32
