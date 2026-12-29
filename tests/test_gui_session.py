@@ -27,6 +27,35 @@ from pycore.gui.core.errors import AmbiguousWindowError, ProcessStartError  # no
 from pycore.gui.runtime.session import GuiSession, unique_window  # noqa: E402
 
 
+@pytest.mark.parametrize(
+    ("key", "caret"), [(platform.win32con.VK_HOME, 8), (platform.win32con.VK_END, 0)]
+)
+def test_shift_navigation_selects_text_with_dedicated_keys(key: int, caret: int) -> None:
+    gui, c = platform.win32gui, platform.win32con
+    hwnd = gui.CreateWindow(
+        "Edit", "Color me", c.WS_VISIBLE | c.WS_OVERLAPPEDWINDOW | c.ES_MULTILINE,
+        0, 0, 300, 100, 0, 0, 0, None,
+    )
+    try:
+        window = driver.Win32WindowDriver(os.getpid(), hwnd)
+        gui.SendMessage(hwnd, c.EM_SETSEL, caret, caret)
+        window.send_key(key, shift=True)
+        # Bit 24 distinguishes the dedicated key even on machines with NumLock off.
+        extended = []
+        while True:
+            found, event = gui.PeekMessage(hwnd, c.WM_KEYDOWN, c.WM_KEYUP, c.PM_REMOVE)
+            if not found:
+                break
+            if event[2] == key and event[3] & (1 << 24):
+                extended.append(event[1])
+            gui.DispatchMessage(event)
+        assert extended == [c.WM_KEYDOWN, c.WM_KEYUP]
+        selection = gui.SendMessage(hwnd, c.EM_GETSEL, 0, 0)
+        assert (selection & 0xFFFF, selection >> 16) == (0, 8)
+    finally:
+        gui.DestroyWindow(hwnd)
+
+
 def test_unique_window_returns_none_or_the_only_match() -> None:
     spec = WindowSpec(title="Main")
     assert unique_window([], spec, 42) is None

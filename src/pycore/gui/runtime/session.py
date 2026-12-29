@@ -11,8 +11,9 @@ from types import TracebackType
 
 from pycore.foundation.process import ProcessLauncher, SpawnedProcess, SubprocessLauncher
 
-from ..adapters.win32.driver import Win32WindowDriver, matches_window, owned_windows
+from ..adapters.win32.driver import Win32WindowDriver
 from ..adapters.win32.platform import pywintypes, win32con, win32gui, win32process
+from ..adapters.win32.window import matches_window, owned_windows
 from ..core.contracts import (
     FrontendAdapter,
     WindowDriver,
